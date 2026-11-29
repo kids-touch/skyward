@@ -64,6 +64,38 @@ impl App {
         }
     }
 
+    /// What devices the public ROM index has feeds for.
+    pub fn rom_devices_loaded(&mut self, result: Result<Vec<String>, String>) {
+        self.state.rom_devices = Some(result);
+        if self.screen() == Screen::OfficialRom { self.refresh(); }
+    }
+
+    /// What the ROM history index returned for the chosen device.
+    pub fn rom_history_loaded(&mut self, result: Result<Vec<skyward_net::rom::Rom>, String>) {
+        self.state.rom_history = Some(result);
+        if self.screen() == Screen::OfficialRom { self.refresh(); }
+    }
+
+    /// How far the chosen Recovery ROM has downloaded.
+    pub fn rom_download_progress(&mut self, progress: Progress, rate: u64) {
+        if let Some(job) = self.state.rom_job.as_mut() {
+            job.progress = Some(progress);
+            job.rate = rate;
+        }
+        if self.screen() == Screen::OfficialRom { self.refresh(); }
+    }
+
+    /// A ROM download ended. Only a completed, digest-checked file is offered to install.
+    pub fn rom_download_ended(&mut self, end: DownloadEnd, now: u64) {
+        if let Some(job) = self.state.rom_job.as_mut() {
+            job.stopping = false;
+            job.outcome = Some(end.clone());
+        }
+        self.state.rom_downloaded = if end == DownloadEnd::Downloaded { self.state.rom_name.clone() } else { None };
+        self.wake(now);
+        self.refresh();
+    }
+
     /// How far downloading the full package has come, and how fast it goes,
     /// in bytes a second.
     pub fn download_progress(&mut self, progress: Progress, rate: u64) {

@@ -375,6 +375,13 @@ impl App {
             }
             Screen::Choose(place) if self.state.place_open(place) => vec![Effect::ReadPlace(place, self.state.folder(s).path.clone())],
             Screen::ChooseKo(place) if self.state.place_open(place) => vec![Effect::ReadKoPlace(place, self.state.folder(s).path.clone())],
+            Screen::OfficialRom => {
+                self.state.search.clear();
+                self.state.layer = Layer::Letters;
+                self.state.rom_history = None;
+                self.state.rom_downloaded = None;
+                if self.state.online() { vec![Effect::ReadRomDevices] } else { Vec::new() }
+            }
             Screen::Search => {
                 self.state.search.clear();
                 self.state.layer = Layer::Letters;

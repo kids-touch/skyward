@@ -193,6 +193,8 @@ pub enum Screen {
     /// Where an update the system installed stands, and merging it into
     /// the slot it went to.
     Update,
+    /// Browse Xiaomi Recovery ROMs by a manually entered device codename.
+    OfficialRom,
     /// Skyward's newest release, and updating to it: its build for the
     /// phone downloaded and written into the recovery partitions.
     SkywardUpdate,
@@ -473,6 +475,11 @@ pub enum Action {
     StopDownload,
     /// Install the full package downloaded.
     InstallDownloaded,
+    LookupRoms,
+    SelectRomDevice(usize),
+    DownloadRom(usize),
+    StopRomDownload,
+    InstallRom,
     /// Choose the KMI at this place in KernelSU's list.
     KernelSuKmi(usize),
     /// Write the module the KMI names rather than the chosen `kernelsu.ko`.
@@ -780,6 +787,10 @@ pub enum Effect {
     /// goes with [`App::download_progress`] and [`App::download_ended`].
     Download(Release),
     StopDownload,
+    ReadRomDevices,
+    LookupRoms(String),
+    DownloadRom(skyward_net::rom::Rom),
+    StopRomDownload,
     /// Ask GitHub for Skyward's newest release, telling what it answered
     /// with [`App::skyward_checked`].
     CheckSkyward,

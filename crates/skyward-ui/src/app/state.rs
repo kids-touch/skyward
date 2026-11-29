@@ -119,6 +119,8 @@ pub struct State {
     /// A zip's install script runs only if the zip was signed with one of
     /// the phone's update keys.
     pub check_signature: bool,
+    /// Allow OTA packages with older post-timestamp/security patch metadata.
+    pub allow_timestamp_rollback: bool,
     /// The phone keeps its recovery in a partition of each slot, which the
     /// install page then offers to keep Skyward in.
     pub recovery_partitions: bool,
@@ -269,6 +271,14 @@ pub struct State {
     /// Downloading the newest system's full package, or how that last
     /// ended.
     pub download: Option<DownloadJob>,
+    /// ROM history for the manually entered device codename.
+    pub rom_devices: Option<Result<Vec<String>, String>>,
+    pub rom_history: Option<Result<Vec<skyward_net::rom::Rom>, String>>,
+    /// Download of the selected official Recovery ROM.
+    pub rom_job: Option<DownloadJob>,
+    /// The verified ROM file ready to pass to the installer.
+    pub rom_downloaded: Option<String>,
+    pub rom_name: Option<String>,
     pub skyward_check: SkywardCheck,
     /// The source chosen for downloading Skyward's own update.
     pub skyward_source: DownloadSource,
@@ -335,6 +345,7 @@ impl Default for State {
             script_output: Vec::new(),
             output: Vec::new(),
             check_signature: false,
+            allow_timestamp_rollback: false,
             recovery_partitions: false,
             keep_recovery: true,
             reflash: None,
@@ -404,6 +415,11 @@ impl Default for State {
             check: Check::Idle,
             have: Have::Nothing,
             download: None,
+            rom_devices: None,
+            rom_history: None,
+            rom_job: None,
+            rom_downloaded: None,
+            rom_name: None,
             skyward_check: SkywardCheck::Idle,
             skyward_source: DownloadSource::default(),
             skyward_job: None,
