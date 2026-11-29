@@ -249,8 +249,8 @@ fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceIn
     let cell_w = w / 4.0;
     for column in 0..4 {
         let cx = cell_w * (column as f32 + 0.5);
-        c.text_vc(&f.heading, &values[column], x + cx, top + h * 0.37, m.dp(14.0), t.pal.text, Some(cell_w - m.dp(8.0)));
-        c.text_vc(&f.body, labels[column], x + cx, top + h * 0.73, m.dp(11.0), t.pal.subtitle, Some(cell_w - m.dp(8.0)));
+        c.text_center_in(&f.heading, &values[column], x + cx, top + h * 0.37, m.dp(14.0), t.pal.text, cell_w - m.dp(8.0));
+        c.text_center_in(&f.body, labels[column], x + cx, top + h * 0.73, m.dp(11.0), t.pal.subtitle, cell_w - m.dp(8.0));
     }
     top + h
 }
