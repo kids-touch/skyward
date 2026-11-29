@@ -467,6 +467,16 @@ pub enum Action {
     CloseChoices,
     /// Ask the update server for the newest system.
     CheckUpdate,
+    /// Load the historical stable Recovery ROM catalogue.
+    CheckRomHistory,
+    /// Resolve one stable Recovery ROM version.
+    ChooseRomVersion(usize),
+    /// Download the resolved Recovery ROM.
+    DownloadRom,
+    /// Stop the Recovery ROM download.
+    StopRomDownload,
+    /// Install the validated and signature-checked Recovery ROM.
+    InstallRom,
     /// Download the newest system's full package, or carry on downloading
     /// it.
     Download,
@@ -588,6 +598,18 @@ pub enum Effect {
     /// Start installing the file at this full path, opened in the file
     /// manager, telling how it goes as [`Effect::Sideload`] does.
     InstallPath(String),
+    /// Install a ROM obtained by the integrated Recovery ROM downloader.
+    /// Unlike ordinary file installs, Xiaomi ROMs always require the phone's
+    /// update-key signature check, regardless of the general UI toggle.
+    InstallRomPath(String),
+    /// Fetch the complete stable Recovery ROM history from XiaomiROM.
+    RomHistory,
+    /// Resolve the selected history entry to its Xiaomi CDN archive.
+    RomResolve(RomVersion),
+    /// Download the selected Recovery ROM.
+    RomDownload(RomFile),
+    /// Stop the Recovery ROM download.
+    RomStop,
     /// Write the image the installer holds to `partition`, which lies in
     /// `place`, in the slots `pick` means there.
     Flash { partition: String, place: FlashPlace, pick: Pick },
@@ -1266,6 +1288,20 @@ fn keyboard_strip(t: &Theme, frame: &Frame) -> (Canvas, i32) {
     let mut strip = Canvas::new(frame.canvas.w, (frame.canvas.h as i32 - top).max(0) as u32);
     strip.put_rows(&frame.canvas, top, frame.canvas.h as i32, 0);
     (strip, top)
+}
+
+/// A stable Recovery ROM release listed by XiaomiROM.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RomVersion {
+    pub version: String,
+    pub details_url: String,
+}
+
+/// A Recovery ROM archive resolved from a release detail page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RomFile {
+    pub filename: String,
+    pub url: String,
 }
 
 pub struct App {

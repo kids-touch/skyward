@@ -3086,6 +3086,7 @@ pub fn update(cx: &Ctx) -> Frame {
         y = if y == top { widgets::section_first(&mut c, t, f, y, online_update) } else { widgets::section(&mut c, t, f, y, online_update) };
         y = online(&mut c, cx, y, &mut out);
     }
+    y = rom_recovery(&mut c, cx, y + t.m.card_gap, &mut out);
     let next = match &s.boot_slots {
         Some(Ok(slots)) => Some(slots.active),
         _ => None,
@@ -3190,6 +3191,61 @@ fn online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
     let saved = texts::update::saved_in(l, DOWNLOADS);
     let points = [l.pick(texts::update::KEEPS_DATA), saved.as_str(), l.pick(texts::update::RESUMABLE), l.pick(texts::update::OPTIMIZES)];
     widgets::notes(c, t, f, y + t.m.card_gap, l.pick(texts::common::NOTES), &points)
+}
+
+/// The historical Xiaomi Recovery ROM catalogue and its download/install flow.
+fn rom_recovery(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
+    let (t, f, s) = (cx.t, cx.f, cx.state);
+    let heading = "Xiaomi 14 Pro · Recovery ROM";
+    let y = widgets::section(c, t, f, y, heading);
+    if s.rom_history_loading {
+        return widgets::list(c, t, f, y, &[Row::new("正在读取全部历史稳定版…").trail(Trail::None)]).bottom;
+    }
+    let mut y = y;
+    if s.rom_history.is_empty() {
+        let row = Row::new("查看全部历史稳定版").subtitle(if s.online() { "来源：XiaomiROM · Stable Recovery" } else { "请先连接 WLAN" });
+        let list = widgets::list(c, t, f, y, &[row]);
+        out.extend(hits(&list.rows, &[Action::CheckRomHistory]));
+        y = list.bottom;
+    } else {
+        let rows: Vec<Row> = s.rom_history.iter().enumerate().map(|(index, release)| {
+            let selected = s.rom_selected == Some(index);
+            Row::new(&release.version).subtitle(if selected { "已选择" } else { "Stable Recovery" }).trail(if selected { Trail::Choice("✓") } else { Trail::None })
+        }).collect();
+        let list = widgets::list(c, t, f, y, &rows);
+        out.extend(hits(&list.rows, &(0..rows.len()).map(Action::ChooseRomVersion).collect::<Vec<_>>()));
+        y = list.bottom;
+    }
+    if s.rom_resolving {
+        y = widgets::list(c, t, f, y + t.m.card_gap, &[Row::new("正在解析下载地址…").trail(Trail::None)]).bottom;
+    }
+    if let Some(file) = &s.rom_file && !s.rom_downloading && s.rom_path.is_none() {
+        let row = Row::new("下载所选 Recovery ROM").subtitle(&file.filename);
+        let list = widgets::list(c, t, f, y + t.m.card_gap, &[row]);
+        out.extend(hits(&list.rows, &[Action::DownloadRom]));
+        y = list.bottom;
+    }
+    if s.rom_downloading {
+        let progress = s.rom_progress.unwrap_or(Progress::Downloading { done: 0, total: 0 });
+        let (title, detail, share) = match progress {
+            Progress::Checking { done, total } => ("正在校验已下载部分", format!("{} / {}", fmt::file_size(done), fmt::file_size(total)), Some(share(done, total))),
+            Progress::Downloading { done, total } => ("正在下载 Recovery ROM", format!("{} / {}", fmt::file_size(done), fmt::file_size(total)), Some(share(done, total))),
+        };
+        y = widgets::progress_card(c, t, f, y + t.m.card_gap, title, &detail, share);
+        let stop = widgets::list(c, t, f, y, &[Row::new(if s.rom_stopping { "正在停止…" } else { "停止下载" }).trail(Trail::None)]);
+        if !s.rom_stopping { out.extend(hits(&stop.rows, &[Action::StopRomDownload])); }
+        y = stop.bottom;
+    }
+    if s.rom_path.is_some() {
+        let row = Row::new("安装已下载 ROM").subtitle("ZIP 结构已检查；安装时强制验证签名");
+        let install = widgets::list(c, t, f, y + t.m.card_gap, &[row]);
+        out.extend(hits(&install.rows, &[Action::InstallRom]));
+        y = install.bottom;
+    }
+    if let Some(error) = &s.rom_error {
+        y = widgets::footnote(c, t, f, y + t.m.card_gap, error);
+    }
+    widgets::footnote(c, t, f, y + t.m.card_gap, "锁定 /data 时仅使用 /skyward/run/rom-download，并按实际剩余空间拒绝不够大的下载；解密后保存到 /sdcard/downloaded_rom。SHA-256 是本地指纹，不是官方校验值。")
 }
 
 /// What a progress card says of a download, and the share of it done:

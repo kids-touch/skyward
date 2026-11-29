@@ -1506,3 +1506,22 @@ auto_patch = "刷机后自动修补"
 auto_patch_note = "系统更新写入后，重启前用已安装的 Root 修补新槽的 boot 镜像。"
 none = "关闭"
 other_root = "请先恢复另一个 Root 的原厂 boot，两者不能共存。"
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = '正在读取稳定版历史记录…'
+history = '查看全部历史稳定版'
+source = '来源：XiaomiROM · Stable Recovery'
+wlan = '请先连接 WLAN'
+selected = '已选择'
+stable = 'Stable Recovery'
+resolving = '正在解析下载地址…'
+download = '下载所选 Recovery ROM'
+checking = '正在校验已下载部分'
+downloading = '正在下载 Recovery ROM'
+stopping = '正在停止…'
+stop = '停止下载'
+install = '安装已下载 ROM'
+install_note = '已检查 ZIP 结构；安装时强制验证签名'
+no_versions = 'XiaomiROM 上没有找到 shennong 稳定版 Recovery。'
+storage_note = '锁定 /data 时，下载仅使用 /skyward/run/rom-download，并在实际剩余空间不足时拒绝下载。解密后保存到 /sdcard/downloaded_rom。SHA-256 是本地指纹，不是官方校验值。'
