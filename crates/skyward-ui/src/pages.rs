@@ -3195,7 +3195,7 @@ fn online(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
 
 /// The historical Xiaomi Recovery ROM catalogue and its download/install flow.
 fn rom_recovery(c: &mut Canvas, cx: &Ctx, y: f32, out: &mut Vec<Hit>) -> f32 {
-    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let (t, f, s) = (cx.t, cx.f, cx.state);
     let heading = "Xiaomi 14 Pro · Recovery ROM";
     let y = widgets::section(c, t, f, y, heading);
     if s.rom_history_loading {
