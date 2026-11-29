@@ -52,7 +52,8 @@ pub enum Task {
     RomDevices,
     /// Read all ROM versions indexed for a manually chosen device codename.
     RomHistory { codename: String },
-    /// Download a Recovery OTA from a Xiaomi host, requiring its indexed MD5.
+    /// Download a Recovery OTA from an official Xiaomi host, checking its
+    /// indexed MD5 where available and otherwise relying on package signature verification.
     RomDownload { rom: Rom, path: PathBuf },
 }
 
