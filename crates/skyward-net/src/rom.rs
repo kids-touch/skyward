@@ -29,7 +29,9 @@ pub fn devices(agent: &ureq::Agent) -> Result<Vec<String>> {
     let html = fetch_text(agent, SERIES)?;
     let mut names = Vec::new();
     for (href, label, _) in anchors(&html) {
-        if !href.contains("/rom/") { continue; }
+        // The device heading is a /series/ link; its child regional pages
+        // are /rom/ links. Both carry the codename in the heading label.
+        if !href.contains("/series/") && !href.contains("/rom/") { continue; }
         if let Some((_, tail)) = label.rsplit_once('(')
             && let Some((codename, _)) = tail.split_once(')')
         {
@@ -50,33 +52,79 @@ pub fn devices(agent: &ureq::Agent) -> Result<Vec<String>> {
 pub fn history(agent: &ureq::Agent, codename: &str) -> Result<Vec<Rom>> {
     ensure!(valid_codename(codename), "invalid device codename {codename:?}");
     let index = fetch_text(agent, SERIES).context("open XiaomiROM device index")?;
+
+    // XiaomiROM changed its catalogue: /series/<codename>/ is no longer
+    // the ROM history page. The regional links under each device now point
+    // to /rom/<device-and-region>-rom/. Match those links by codename.
     let topic = anchors(&index).into_iter().find_map(|(href, label, _)| {
-        (href.contains("/rom/") && label.to_ascii_lowercase().contains(&format!("({})", codename.to_ascii_lowercase())))
+        let path = href.to_ascii_lowercase();
+        let label = label.to_ascii_lowercase();
+        (path.contains("/rom/")
+            && (path.contains(&codename.to_ascii_lowercase())
+                || label.contains(&format!("({})", codename.to_ascii_lowercase()))))
             .then(|| absolute_url(&href))
-    }).with_context(|| format!("XiaomiROM has no device page for {codename}"))?;
-    let page = fetch_text(agent, &topic).with_context(|| format!("open XiaomiROM device page {topic}"))?;
+    }).with_context(|| format!("XiaomiROM has no regional ROM page for {codename}"))?;
+
+    let page = fetch_text(agent, &topic)
+        .with_context(|| format!("open XiaomiROM device page {topic}"))?;
     let mut found = Vec::new();
+
     for (href, label, offset) in anchors(&page) {
-        if !label.trim().eq_ignore_ascii_case("download") || !href.contains("/download/") { continue; }
+        let label = label.trim();
+        let lower_label = label.to_ascii_lowercase();
+        if !(lower_label == "download" || label == "下载" || label == "立即下载")
+            || !href.contains("/download/")
+        {
+            continue;
+        }
+
+        // Determine the package type from the section preceding this link.
+        // XiaomiROM serves both Chinese and English pages.
         let prefix = &page[..offset.min(page.len())];
         let lower = prefix.to_ascii_lowercase();
-        let method = if lower.rfind("recovery").unwrap_or(0) > lower.rfind("fastboot").unwrap_or(0) {
+        let recovery_at = lower.rfind("recovery").unwrap_or(0)
+            .max(prefix.rfind("卡刷").unwrap_or(0));
+        let fastboot_at = lower.rfind("fastboot").unwrap_or(0)
+            .max(prefix.rfind("线刷").unwrap_or(0));
+        let method = if recovery_at > fastboot_at {
             Method::Recovery
-        } else { Method::Fastboot };
-        let branch = if lower.rfind("weekly/beta").unwrap_or(0) > lower.rfind("stable").unwrap_or(0) { "beta" } else { "stable" };
+        } else {
+            Method::Fastboot
+        };
+        let weekly_at = lower.rfind("weekly").unwrap_or(0)
+            .max(prefix.rfind("开发版").unwrap_or(0))
+            .max(prefix.rfind("内测版").unwrap_or(0));
+        let stable_at = lower.rfind("stable").unwrap_or(0)
+            .max(prefix.rfind("稳定版").unwrap_or(0));
+        let branch = if weekly_at > stable_at { "beta" } else { "stable" };
+
+        if method != Method::Recovery {
+            continue;
+        }
+
         let detail_url = absolute_url(&href);
-        let detail = fetch_text(agent, &detail_url).with_context(|| format!("open ROM details {detail_url}"))?;
-        let (name, url) = official_download(&detail, method).with_context(|| format!("find Xiaomi {method:?} download link on {detail_url}"))?;
-        if !name.to_ascii_lowercase().contains(&codename.to_ascii_lowercase()) { continue; }
+        let detail = fetch_text(agent, &detail_url)
+            .with_context(|| format!("open ROM details {detail_url}"))?;
+        let (name, url) = official_download(&detail, method)
+            .with_context(|| format!("find Xiaomi {method:?} download link on {detail_url}"))?;
+        if !name.to_ascii_lowercase().contains(&codename.to_ascii_lowercase()) {
+            continue;
+        }
+
         let version = version_from_name(&name);
         let region = page_region(&page);
         let entry = Rom {
             name, version, url, method, branch: branch.to_string(), region,
             android: None, size: None, md5: None, released: None,
         };
-        if !found.iter().any(|r: &Rom| r.url == entry.url) { found.push(entry); }
+        if !found.iter().any(|r: &Rom| r.url == entry.url) {
+            found.push(entry);
+        }
     }
-    if found.is_empty() { bail!("XiaomiROM returned no official ROM download links for {codename}"); }
+
+    if found.is_empty() {
+        bail!("XiaomiROM returned no official ROM download links for {codename}");
+    }
     Ok(found)
 }
 
@@ -136,7 +184,10 @@ fn absolute_url(href: &str) -> String {
 fn official_download(html: &str, method: Method) -> Result<(String, String)> {
     let extension = match method { Method::Recovery => ".zip", Method::Fastboot => ".tgz" };
     for (href, label, _) in anchors(html) {
-        if label.to_ascii_lowercase().contains("xiaomi server") && is_xiaomi_download_url(&href) {
+        if (label.to_ascii_lowercase().contains("xiaomi server")
+            || label.contains("小米官方")
+            || label.contains("小米服务器"))
+            && is_xiaomi_download_url(&href) {
             let name = href.split('?').next().unwrap_or(&href).rsplit('/').next().unwrap_or("").to_string();
             if name.to_ascii_lowercase().ends_with(extension) { return Ok((name, href)); }
         }
@@ -170,9 +221,9 @@ fn version_from_name(name: &str) -> String {
 
 fn page_region(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
-    if lower.contains("china fastboot &amp; recovery") { Some("China".into()) }
-    else if lower.contains("global fastboot &amp; recovery") { Some("Global".into()) }
-    else if lower.contains("europe fastboot &amp; recovery") { Some("Europe".into()) }
+    if lower.contains("china fastboot &amp; recovery") || html.contains("国行版") { Some("China".into()) }
+    else if lower.contains("global fastboot &amp; recovery") || html.contains("全球版") { Some("Global".into()) }
+    else if lower.contains("europe fastboot &amp; recovery") || html.contains("欧洲版") { Some("Europe".into()) }
     else { None }
 }
 
