@@ -783,14 +783,15 @@ impl App {
                     self.open(Screen::Wlan);
                     return self.arrive_at(Screen::Wlan);
                 }
-                if let Some(file) = self.state.rom_file.clone() {
-                    if !self.state.rom_downloading && self.state.rom_path.is_none() {
-                        self.state.rom_downloading = true;
-                        self.state.rom_error = None;
-                        self.state.rom_stopping = false;
-                        self.refresh();
-                        return vec![Effect::RomDownload(file)];
-                    }
+                if let Some(file) = self.state.rom_file.clone()
+                    && !self.state.rom_downloading
+                    && self.state.rom_path.is_none()
+                {
+                    self.state.rom_downloading = true;
+                    self.state.rom_error = None;
+                    self.state.rom_stopping = false;
+                    self.refresh();
+                    return vec![Effect::RomDownload(file)];
                 }
             }
             Action::StopRomDownload => {
