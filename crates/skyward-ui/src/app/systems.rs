@@ -117,7 +117,15 @@ mod tests {
         app.set_update(Standing::Merging(0.5));
         assert!(app.frame(&f, &i).hits.is_empty());
         app.set_update(Standing::Merged);
-        assert!(app.frame(&f, &i).hits.is_empty(), "merged, nothing is left to do here");
+        let merged = app.frame(&f, &i);
+        assert!(
+            merged.hits.iter().all(|hit| hit.action != Action::Confirm(Confirm::Merge)),
+            "the OTA merge is complete; there is no merge action left",
+        );
+        assert!(
+            merged.hits.iter().any(|hit| hit.action == Action::CheckRomHistory),
+            "the independent Recovery ROM catalogue remains available",
+        );
         app.key(Key::Back, 0);
         assert_eq!(app.screen(), Screen::Advanced);
         app.set_update(Standing::Installed(Slot::A));
