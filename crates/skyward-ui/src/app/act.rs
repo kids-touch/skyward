@@ -829,12 +829,12 @@ impl App {
                 }
             }
             Action::StopOnlineRomDownload => {
-                if let Some(job) = self.state.online_rom_download.as_mut() {
-                    if job.outcome.is_none() && !job.stopping {
-                        job.stopping = true;
-                        self.refresh();
-                        return vec![Effect::StopOnlineRomDownload];
-                    }
+                if let Some(job) = self.state.online_rom_download.as_mut()
+                    && job.outcome.is_none() && !job.stopping
+                {
+                    job.stopping = true;
+                    self.refresh();
+                    return vec![Effect::StopOnlineRomDownload];
                 }
             }
             Action::InstallOnlineRom => {
