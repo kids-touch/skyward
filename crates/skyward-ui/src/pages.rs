@@ -209,55 +209,37 @@ fn hits(rects: &[Rect], actions: &[Action]) -> Vec<Hit> {
     rects.iter().zip(actions).map(|(&rect, &action)| Hit { rect, action }).collect()
 }
 
-/// The five-part status strip immediately below the device card. Its contents
-/// move continuously beneath a clipped viewport as the finger is dragged.
-#[allow(clippy::too_many_arguments)]
-fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceInfo, data: &Data, lang: Lang, offset: f32) -> f32 {
+/// Four evenly spaced status values immediately below the device card.
+/// The whole summary is visible at once; it does not own a horizontal gesture.
+fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceInfo, data: &Data, lang: Lang) -> f32 {
     let m = &t.m;
     let x = m.margin;
     let w = m.w as f32 - m.margin * 2.0;
     let h = m.dp(84.0);
-    let cell_w = w * 0.56;
+    let cell_w = w / 4.0;
     c.fill_round_rect(x, top, w, h, m.card_radius, t.pal.card);
 
     let slot = i.slot.map(|s| s.letter()).unwrap_or("—").to_string();
     let data_value = fmt::data(lang, data).to_string();
     let free = i.storage.free.map(fmt::bytes).unwrap_or_else(|| "—".into());
     let battery = i.battery.as_ref().map(|b| format!("{}%", b.level)).unwrap_or_else(|| "—".into());
-    let power = i.battery.as_ref().and_then(|b| {
-        let (voltage, current) = (b.voltage?, b.current?);
-        match b.charge {
-            Charge::Charging | Charge::Discharging => {
-                let watts = voltage as f64 * current.unsigned_abs() as f64 / 1_000_000_000_000.0;
-                Some(format!("{} {:.1}W", if lang == Lang::Hans { if b.charge == Charge::Charging { "充电" } else { "放电" } } else if b.charge == Charge::Charging { "In" } else { "Out" }, watts))
-            }
-            _ => None,
-        }
-    }).unwrap_or_else(|| "—".into());
-
     let labels = if lang == Lang::Hans {
-        ["当前槽位", "data 分区", "可用空间", "电池电量", "充放电功率"]
+        ["当前槽位", "data 分区", "可用空间", "电池电量"]
     } else {
-        ["Active slot", "Data partition", "Free space", "Battery", "Power"]
+        ["Active slot", "Data partition", "Free space", "Battery"]
     };
-    let values = [slot, data_value, free, battery, power];
-    // Draw directly into the viewport. This avoids a second, oversized
-    // off-screen canvas, which could leave the status card blank on devices
-    // with constrained recovery graphics buffers.
-    let mut viewport = Canvas::new(w.ceil() as u32, h.ceil() as u32);
+    let values = [slot, data_value, free, battery];
     let value_px = m.dp(16.0);
     let label_px = m.dp(11.0);
-    let scroll = offset.clamp(0.0, cell_w * 2.0);
-    for index in 0..5 {
-        let left = cell_w * index as f32 - scroll;
+    for index in 0..4 {
+        let left = cell_w * index as f32;
         let center = left + cell_w * 0.5;
-        viewport.text_vc(&f.heading, &values[index], center, h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(18.0)));
-        viewport.text_vc(&f.body, labels[index], center, h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(18.0)));
+        c.text_vc(&f.heading, &values[index], x + center, top + h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(12.0)));
+        c.text_vc(&f.body, labels[index], x + center, top + h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(12.0)));
         if index > 0 {
-            viewport.fill_round_rect(left, h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
+            c.fill_round_rect(x + left, top + h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
         }
     }
-    c.lay(&viewport, x.floor() as i32, top.floor() as i32, 1.0);
     top + h
 }
 
@@ -314,7 +296,7 @@ pub fn home(cx: &Ctx) -> Frame {
     out.push(Hit { rect: card.rows[0], action: Action::Open(Screen::About) });
     out.extend(card.rows[1..].iter().zip(&opens).filter_map(|(&rect, open)| open.map(|action| Hit { rect, action })));
     y = card.bottom + t.m.card_gap;
-    let status_bottom = home_status_card(&mut c, t, f, y, i, &cx.state.data, l, cx.state.home_status_offset);
+    let status_bottom = home_status_card(&mut c, t, f, y, i, &cx.state.data, l);
     y = status_bottom + t.m.card_gap;
     // On a phone whose WLAN the recovery brings up, the WLAN comes first
     // under the device, as on the stock settings home; with it, where the
@@ -373,7 +355,6 @@ pub fn home(cx: &Ctx) -> Frame {
     // away.
     let height = fitted(t, system.bottom).max(t.m.h + fold.span.ceil() as u32);
     let mut frame = Frame { back: false, fold: Some(fold), ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top) };
-    frame.horizontal_scroll = Some(Rect::new(t.m.margin, status_bottom - t.m.dp(84.0), t.m.w as f32 - t.m.margin * 2.0, t.m.dp(84.0)));
     frame
 }
 
