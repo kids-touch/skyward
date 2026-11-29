@@ -51,18 +51,7 @@ pub fn stable_recovery_history(html: &str) -> Vec<StableRecovery> {
     let section = &tail[..end];
 
     let mut found = Vec::new();
-    let mut cursor = 0;
-    while let Some(open_rel) = section[cursor..].find("<a") {
-        let open = cursor + open_rel;
-        let Some(tag_end_rel) = section[open..].find('>') else { break };
-        let tag_end = open + tag_end_rel;
-        let Some(href) = attribute(&section[open..=tag_end], "href") else {
-            cursor = tag_end + 1;
-            continue;
-        };
-        let Some(close_rel) = section[tag_end + 1..].find("</a>") else { break };
-        let close = tag_end + 1 + close_rel;
-        cursor = close + 4;
+    for href in anchor_hrefs(section) {
         let href = decode_entities(href);
         let lower_href = href.to_ascii_lowercase();
         if !lower_href.contains("/download/") || !lower_href.contains("shennong") || !lower_href.contains("stable") {
@@ -96,19 +85,38 @@ pub fn recovery_download(html: &str) -> Result<RecoveryDownload> {
         .map(str::to_string)
         .context("the Recovery detail page does not name a supported shennong ZIP")?;
 
-    let mut cursor = 0;
-    while let Some(open_rel) = section[cursor..].find("<a") {
-        let open = cursor + open_rel;
-        let Some(tag_end_rel) = section[open..].find('>') else { break };
-        let tag_end = open + tag_end_rel;
-        let Some(href) = attribute(&section[open..=tag_end], "href") else { cursor = tag_end + 1; continue };
-        cursor = tag_end + 1;
+    for href in anchor_hrefs(section) {
         let url = decode_entities(href);
         if is_xiaomi_cdn(&url) {
             return Ok(RecoveryDownload { filename, url });
         }
     }
     anyhow::bail!("the Recovery detail page has no direct Xiaomi CDN URL")
+}
+
+/// Iterate opening `<a ...>` tags without depending on closing `</a>` tags.
+/// Some XiaomiROM page templates emit malformed or nested anchor markup; a
+/// missing closing tag must not hide every subsequent version entry.
+fn anchor_hrefs(html: &str) -> Vec<&str> {
+    let mut hrefs = Vec::new();
+    let mut cursor = 0;
+    let bytes = html.as_bytes();
+    while cursor < bytes.len() {
+        let Some(relative) = html[cursor..].find("<a") else { break };
+        let open = cursor + relative;
+        let name_end = open + 2;
+        if bytes.get(name_end).is_some_and(|b| !b.is_ascii_whitespace() && *b != b'>' && *b != b'/') {
+            cursor = name_end;
+            continue;
+        }
+        let Some(tag_end_relative) = html[name_end..].find('>') else { break };
+        let tag_end = name_end + tag_end_relative;
+        if let Some(href) = attribute(&html[open..=tag_end], "href") {
+            hrefs.push(href);
+        }
+        cursor = tag_end + 1;
+    }
+    hrefs
 }
 
 fn attribute<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
@@ -207,6 +215,24 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].version, "OS3.0.310.0.WNBCNXM");
         assert!(items[0].details_url.contains("/download/"));
+    }
+
+    #[test]
+    fn catalogue_parser_handles_unclosed_anchors_and_satellite_entries() {
+        let html = r#"
+            <h2>Stable Recovery ROM</h2>
+            <article class="release">
+              <a class="download" href="/en/download/xiaomi-14-pro-shennong-stable-OS3.0.310.0.WNBCNXM/">OS3.0.310.0.WNBCNXM
+              <a class="download" href="/en/download/xiaomi-14-pro-shennong-stable-OS1.0.50.0.UNBCNXM/">OS1.0.50.0.UNBCNXM
+              <a class="download" href="/en/download/xiaomi-14-pro-ti-shennong-stable-OS1.0.7.0.UNDCNXM/">satellite
+            </article>
+            <h2>Weekly/Beta Recovery ROM</h2>
+            <a href="/en/download/xiaomi-14-pro-shennong-beta-OS1.0.24.6.24.DEV/">beta
+        "#;
+        let items = stable_recovery_history(html);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].version, "OS3.0.310.0.WNBCNXM");
+        assert_eq!(items[1].version, "OS1.0.50.0.UNBCNXM");
     }
 
     #[test]
