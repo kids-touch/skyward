@@ -52,3 +52,19 @@ pub fn agent(servers: Servers) -> ureq::Agent {
         .build();
     ureq::Agent::with_parts(config, DefaultConnector::new(), Lookup(servers))
 }
+
+/// An HTTPS-only agent that never follows redirects. Used for packages whose
+/// source host is part of the security decision: the final response must come
+/// from the Xiaomi host that the ROM index named.
+pub fn official_rom_agent(servers: Servers) -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .proxy(None)
+        .https_only(true)
+        .max_redirects(0)
+        .timeout_connect(Some(CONNECT))
+        .timeout_per_read(Some(STALL))
+        .timeout_per_write(Some(STALL))
+        .http_status_as_error(false)
+        .build();
+    ureq::Agent::with_parts(config, DefaultConnector::new(), Lookup(servers))
+}

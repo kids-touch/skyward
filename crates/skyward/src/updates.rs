@@ -11,6 +11,7 @@ use skyward_net::github::{self, Build, DownloadSource, Newest};
 use skyward_net::http::{self, Servers};
 use skyward_net::reach::{self, Reach};
 use skyward_net::release::{self, Installed, Release, Unanswered};
+use skyward_net::rom::{self, Method, Rom};
 use skyward_vab::Slot;
 use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
@@ -47,12 +48,20 @@ pub enum Task {
     /// partitions of the slot that starts next and of any other slot that
     /// holds Skyward.
     UpdateSkyward { build: Build, source: DownloadSource, codename: String, path: PathBuf },
+    /// Read the community-maintained device RSS catalogue.
+    RomDevices,
+    /// Read all ROM versions indexed for a manually chosen device codename.
+    RomHistory { codename: String },
+    /// Download a Recovery OTA from a Xiaomi host, requiring its indexed MD5.
+    RomDownload { rom: Rom, path: PathBuf },
 }
 
 pub enum Event {
     Checked(Result<Option<Release>, Unanswered>),
     /// What GitHub answered of Skyward's newest release.
     SkywardChecked(Result<Newest, Unanswered>),
+    RomDevices(Result<Vec<String>, String>),
+    RomHistory(Result<Vec<Rom>, String>),
     /// How far the download has come, and how fast it goes, in bytes a
     /// second.
     Progress(Progress, u64),
@@ -133,6 +142,41 @@ impl Worker {
                     };
                     let sum = Sum::Md5(release.md5.clone());
                     let end = fetch(&servers, release.urls.clone(), &sum, &release.name, &path, &stopping, &using, &tell, &mut refused);
+                    tell(Event::Ended(end));
+                }
+                Task::RomDevices => {
+                    let a = http::agent(servers.clone());
+                    *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
+                    tell(Event::RomDevices(rom::devices(&a).map_err(|e| format!("{e:#}"))));
+                }
+                Task::RomHistory { codename } => {
+                    let a = http::agent(servers.clone());
+                    *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
+                    tell(Event::RomHistory(rom::history(&a, &codename).map_err(|e| format!("{e:#}"))));
+                }
+                Task::RomDownload { rom, path } => {
+                    let end = if rom.method != Method::Recovery {
+                        End::Failed(Failure::Other("Fastboot 包不能通过 Recovery OTA 安装器安装".into()))
+                    } else if !rom::is_xiaomi_download_url(&rom.url) {
+                        End::Failed(Failure::Other("下载地址不是小米官方 HTTPS 域名".into()))
+                    } else if rom.md5.as_deref().is_none_or(|sum| sum.len() != 32 || !sum.bytes().all(|b| b.is_ascii_hexdigit())) {
+                        End::Failed(Failure::Other("索引没有提供有效 MD5，拒绝下载并安装".into()))
+                    } else {
+                        let a = http::official_rom_agent(servers.clone());
+                        *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
+                        let sum = Sum::Md5(rom.md5.clone().expect("checked above"));
+                        let result = download::fetch(&a, &rom.url, &path, &sum, &stopping, &mut |p| tell(Event::Progress(p, 0)));
+                        match result {
+                            Ok(()) => End::Downloaded,
+                            Err(e) if e.is::<skyward_net::Stopped>() || stopping.load(Ordering::Relaxed) => End::Stopped,
+                            Err(e) if e.is::<Damaged>() => End::Failed(Failure::Damaged),
+                            Err(e) if e.is::<NoRoom>() => {
+                                let room = e.downcast_ref::<NoRoom>().expect("checked above");
+                                End::Failed(Failure::NoRoom { needed: room.needed, free: room.free })
+                            }
+                            Err(e) => End::Failed(Failure::Other(format!("{e:#}"))),
+                        }
+                    };
                     tell(Event::Ended(end));
                 }
                 Task::CheckSkyward { probe, codename } => {

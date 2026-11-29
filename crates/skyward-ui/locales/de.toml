@@ -1513,3 +1513,35 @@ auto_patch = "Nach der Installation automatisch patchen"
 auto_patch_note = "Nach dem Schreiben eines Updates das Boot-Image des neuen Slots vor dem Neustart mit dem installierten Root patchen."
 none = "Aus"
 other_root = "Stelle zuerst das Boot-Image des anderen Root-Managers wieder her; beide können nicht zusammen bestehen."
+
+
+
+[official_rom]
+title = "Offizielles ROM"
+hint = "Gerätecodename eingeben, z. B. shennong"
+choose = "Gerätecodename auswählen"
+device_error = "Geräteliste nicht verfügbar: {why}. Du kannst den Codename auch direkt eingeben."
+lookup = "Versionsverlauf für dieses Gerät suchen"
+lookup_failed = "Suche fehlgeschlagen: {why}"
+history = "Versionsverlauf ({n})"
+region_na = "Region unbekannt"
+android_na = "Android unbekannt"
+size_na = "Größe unbekannt"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Datum unbekannt"
+community = "Der Versionsindex wird von der Community gepflegt. Downloads sind auf Xiaomi-HTTPS-Domains beschränkt. Nur Recovery-ZIPs können über das OTA-Installationsprogramm installiert werden."
+prepare = "Download wird vorbereitet"
+progress = "Download und Prüfung"
+stopping = "Download wird angehalten…"
+downloading = "ROM wird heruntergeladen und geprüft…"
+completed = "ROM-Download abgeschlossen; MD5 geprüft"
+stopped = "Download angehalten"
+failed = "Download fehlgeschlagen"
+stop = "Download stoppen"
+install = "Geprüftes ROM installieren"
+
+
+[settings.timestamp_rollback]
+label = "System-Zeitstempel-Rollback erlauben"
+note = "Erlaubt OTA-Pakete mit niedrigerem post-timestamp oder Sicherheitspatch-Level. Geräte-, Paketformat-, Signatur- und Bootloader-Hardware-Rollback-Prüfungen werden nicht umgangen. Ältere Versionen lassen sich möglicherweise trotzdem nicht installieren. Standardmäßig deaktiviert."

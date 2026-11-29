@@ -1679,3 +1679,35 @@ auto_patch = "Auto-patch after install"
 auto_patch_note = "After an update is written, patch the new slot's boot image with the installed root before you restart."
 none = "Off"
 other_root = "Restore the other root manager's boot image first; both cannot stay installed."
+
+
+
+[official_rom]
+title = "Official ROM"
+hint = "Device codename, e.g. shennong"
+choose = "Choose a device codename"
+device_error = "Device list is unavailable: {why}. You can also enter a codename directly."
+lookup = "Find historical versions for this device"
+lookup_failed = "Lookup failed: {why}"
+history = "Historical versions ({n})"
+region_na = "Region N/A"
+android_na = "Android N/A"
+size_na = "Size N/A"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Date N/A"
+community = "The history index is community-maintained. Downloads are restricted to Xiaomi HTTPS hosts; only Recovery ZIPs can enter the OTA installer."
+prepare = "Preparing download"
+progress = "Download and verification"
+stopping = "Stopping download…"
+downloading = "Downloading and verifying ROM…"
+completed = "ROM download complete; MD5 verified"
+stopped = "Download stopped"
+failed = "Download failed"
+stop = "Stop download"
+install = "Install verified ROM"
+
+
+[settings.timestamp_rollback]
+label = "Allow system timestamp rollback"
+note = "Allows OTA packages with a lower post-timestamp or security patch level. Does not bypass device, package format, signature, or bootloader hardware anti-rollback checks. Older versions may still fail to install. Off by default."

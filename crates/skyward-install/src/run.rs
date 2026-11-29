@@ -564,7 +564,7 @@ fn describe(package: &Package) -> String {
 
 fn update_system<S>(ctx: &mut Context, mount: &Mount<S>, update: &Update) -> Result<Done> {
     let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-    if let Err(refusal) = package::check(update, &phone(slot)?) {
+    if let Err(refusal) = package::check_with_timestamp_rollback(update, &phone(slot)?, ctx.options.allow_timestamp_rollback) {
         return Ok(Done::Decided(Outcome::Refused(refusal)));
     }
     if let Some(refusal) = short_of_charge(ctx.origin)? {

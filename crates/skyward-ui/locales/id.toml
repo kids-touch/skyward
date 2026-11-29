@@ -1506,3 +1506,35 @@ auto_patch = "Tambal otomatis setelah pemasangan"
 auto_patch_note = "Setelah pembaruan ditulis, tambal image boot slot baru dengan root terpasang sebelum memulai ulang."
 none = "Mati"
 other_root = "Pulihkan dulu image boot pengelola root lainnya; keduanya tidak bisa berdampingan."
+
+
+
+[official_rom]
+title = "ROM Resmi"
+hint = "Masukkan codename perangkat, mis. shennong"
+choose = "Pilih codename perangkat"
+device_error = "Daftar perangkat tidak tersedia: {why}. Anda juga dapat memasukkan codename secara langsung."
+lookup = "Cari versi terdahulu perangkat ini"
+lookup_failed = "Pencarian gagal: {why}"
+history = "Versi terdahulu ({n})"
+region_na = "Wilayah tidak tersedia"
+android_na = "Android tidak tersedia"
+size_na = "Ukuran tidak tersedia"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Tanggal tidak tersedia"
+community = "Indeks riwayat dikelola komunitas. Unduhan dibatasi ke domain HTTPS Xiaomi. Hanya Recovery ZIP yang dapat diteruskan ke penginstal OTA."
+prepare = "Menyiapkan unduhan"
+progress = "Mengunduh dan memverifikasi"
+stopping = "Menghentikan unduhan…"
+downloading = "Mengunduh dan memverifikasi ROM…"
+completed = "Unduhan ROM selesai; MD5 terverifikasi"
+stopped = "Unduhan dihentikan"
+failed = "Unduhan gagal"
+stop = "Hentikan unduhan"
+install = "Pasang ROM terverifikasi"
+
+
+[settings.timestamp_rollback]
+label = "Izinkan rollback timestamp sistem"
+note = "Mengizinkan paket OTA dengan post-timestamp atau tingkat patch keamanan yang lebih rendah dari sistem saat ini. Tidak melewati pemeriksaan perangkat, format paket, tanda tangan, atau perlindungan rollback perangkat keras bootloader. Versi lama mungkin tetap tidak dapat dipasang. Nonaktif secara default."

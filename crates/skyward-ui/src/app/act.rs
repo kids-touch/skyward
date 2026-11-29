@@ -133,6 +133,7 @@ impl App {
                     Switch::Compress => &mut self.state.compress,
                     Switch::Verify => &mut self.state.verify,
                     Switch::Signature => &mut self.state.check_signature,
+                    Switch::TimestampRollback => &mut self.state.allow_timestamp_rollback,
                     Switch::KeepRecovery => &mut self.state.keep_recovery,
                     Switch::ShowPassword => &mut self.state.show_password,
                     Switch::AodTap => &mut self.state.aod_tap,
@@ -750,6 +751,61 @@ impl App {
                 self.refresh();
             }
             // Asking takes a network, which the WLAN page joins.
+            Action::SelectRomDevice(index) => {
+                let Some(Ok(devices)) = &self.state.rom_devices else { return Vec::new() };
+                let Some(codename) = devices.get(index).cloned() else { return Vec::new() };
+                self.state.search = codename;
+                return self.act(Action::LookupRoms, now);
+            }
+            Action::LookupRoms => {
+                let codename = self.state.search.trim().to_ascii_lowercase();
+                if codename.is_empty() || codename.len() > 64 || !codename.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+                    self.say("请输入有效的设备代号（例如 shennong）", now);
+                } else if !self.state.online() {
+                    self.open(Screen::Wlan);
+                    return self.arrive_at(Screen::Wlan);
+                } else {
+                    self.state.rom_history = None;
+                    self.state.rom_downloaded = None;
+                    self.state.rom_job = None;
+                    self.state.rom_name = None;
+                    self.refresh();
+                    return vec![Effect::LookupRoms(codename)];
+                }
+            }
+            Action::DownloadRom(index) => {
+                let Some(Ok(roms)) = &self.state.rom_history else { return Vec::new() };
+                let Some(rom) = roms.get(index).cloned() else { return Vec::new() };
+                if rom.method != skyward_net::rom::Method::Recovery {
+                    self.say("Fastboot 包不能通过 Recovery OTA 安装器安装", now);
+                } else if rom.md5.is_none() {
+                    self.say("该版本没有可验证的 MD5，已拒绝下载", now);
+                } else if !self.state.data.storage_open() {
+                    self.open(Screen::Decrypt);
+                    return self.arrive_at(Screen::Decrypt);
+                } else if !self.state.online() {
+                    self.open(Screen::Wlan);
+                    return self.arrive_at(Screen::Wlan);
+                } else {
+                    self.state.rom_name = Some(rom.name.clone());
+                    self.state.rom_downloaded = None;
+                    self.state.rom_job = Some(DownloadJob { progress: None, rate: 0, outcome: None, stopping: false });
+                    self.refresh();
+                    return vec![Effect::DownloadRom(rom)];
+                }
+            }
+            Action::StopRomDownload => {
+                if let Some(job) = self.state.rom_job.as_mut().filter(|j| j.outcome.is_none() && !j.stopping) {
+                    job.stopping = true;
+                    self.refresh();
+                    return vec![Effect::StopRomDownload];
+                }
+            }
+            Action::InstallRom => {
+                if let Some(name) = self.state.rom_downloaded.clone() {
+                    return vec![Effect::InstallPath(format!("/sdcard/downloaded_rom/{name}"))];
+                }
+            }
             Action::CheckUpdate => {
                 if !self.state.online() {
                     self.open(Screen::Wlan);
@@ -949,7 +1005,7 @@ impl App {
             return &mut self.state.new_name;
         }
         match self.screen() {
-            Screen::Search => &mut self.state.search,
+            Screen::Search | Screen::OfficialRom => &mut self.state.search,
             Screen::Files => &mut self.state.files_query,
             Screen::Decrypt => &mut self.state.code,
             Screen::Rename => &mut self.state.new_name,
@@ -1022,6 +1078,7 @@ impl App {
             Cap::Show(layer) => self.state.layer = layer,
             Cap::Hide => self.slide_keys(true, now),
             Cap::Enter => match self.screen() {
+                Screen::OfficialRom => return self.act(Action::LookupRoms, now),
                 Screen::Search => {
                     if let Some(first) = search::find_on(&self.state.search, l, |screen| self.state.offers(screen)).first() {
                         return self.act(Action::Open(first.screen), now);

@@ -225,6 +225,14 @@ cargo run --release -p skyward-preview -- target/preview --lang en
 
 修正翻译时，直接修改对应语言文件里的文字。用 `skyward-preview --lang` 把页面按这种语言绘制出来检查效果：每绘制完一个页面，它会列出这个页面上显示不下的文字：`cut short in` 是以省略号结尾的文字，`set at 80% in` 是为了放进按键、按钮或滑动条而缩小了字号的文字，`past the edge in` 是超出屏幕的文字，`overlap in` 是互相重叠的两段文字。
 
+## 官方 ROM 历史版本
+
+系统更新页面提供「官方 ROM」入口。可以从 XiaomiFirmwareUpdater 的公开 RSS 设备目录选择设备代号，也可以手动输入代号查询历史版本。该目录由社区维护，只负责索引；下载链接必须是小米 `miui.com` 域名下的 HTTPS 地址，下载器不跟随重定向。
+
+历史列表区分 Recovery ZIP 和 Fastboot TGZ。Fastboot 包只展示，不会交给 Recovery OTA 安装器。Recovery 包下载需要索引提供有效 MD5，下载器支持续传并在完成后校验；通过校验后才显示安装入口。安装时仍由现有安装器检查 OTA 格式、设备代号和其他包元数据。
+
+设置中的「允许系统时间戳回滚」默认关闭。开启后仅放宽 OTA `post-timestamp` 和安全补丁级别较旧的预检，不绕过设备代号、包格式、签名、Android update_engine 或 Bootloader 的硬件回滚保护；旧版 ROM 仍可能被设备拒绝。
+
 ## 许可证
 
 [GPL-3.0-or-later](LICENSE)

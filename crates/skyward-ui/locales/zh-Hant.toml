@@ -1506,3 +1506,35 @@ auto_patch = "刷機後自動修補"
 auto_patch_note = "系統更新寫入後，重新啟動前用已安裝的 Root 修補新槽的 boot 映像。"
 none = "關閉"
 other_root = "請先恢復另一個 Root 的原廠 boot，兩者不能共存。"
+
+
+
+[official_rom]
+title = "官方 ROM"
+hint = "輸入裝置代號，例如 shennong"
+choose = "選擇裝置代號"
+device_error = "裝置清單暫時無法使用：{why}；也可以直接輸入裝置代號。"
+lookup = "查詢此裝置的歷史版本"
+lookup_failed = "查詢失敗：{why}"
+history = "歷史版本（{n}）"
+region_na = "地區未知"
+android_na = "Android 版本未知"
+size_na = "大小未知"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "日期未知"
+community = "歷史索引由社群維護；下載僅接受小米官方 HTTPS 網域。只有 Recovery ZIP 可進入 OTA 安裝流程。"
+prepare = "準備下載"
+progress = "下載與校驗進度"
+stopping = "正在停止下載…"
+downloading = "正在下載並校驗 ROM…"
+completed = "ROM 下載完成並通過 MD5 校驗"
+stopped = "下載已停止"
+failed = "下載失敗"
+stop = "停止下載"
+install = "安裝已校驗的 ROM"
+
+
+[settings.timestamp_rollback]
+label = "允許系統時間戳回滾"
+note = "開啟後允許 OTA 套件的 post-timestamp 和安全修補程式級別低於目前系統。不會繞過裝置代號、套件格式、簽章或 Bootloader 硬體防回滾限制；舊版本仍可能無法安裝。預設關閉。"

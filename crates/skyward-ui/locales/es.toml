@@ -1520,3 +1520,35 @@ auto_patch = "Parchear automáticamente tras instalar"
 auto_patch_note = "Después de escribir una actualización, parchea la imagen boot de la nueva ranura con el root instalado antes de reiniciar."
 none = "Desactivado"
 other_root = "Restaura primero la imagen boot del otro gestor de root; ambos no pueden coexistir."
+
+
+
+[official_rom]
+title = "ROM oficial"
+hint = "Introduce el código del dispositivo, p. ej. shennong"
+choose = "Elegir código del dispositivo"
+device_error = "La lista de dispositivos no está disponible: {why}. También puedes introducir el código directamente."
+lookup = "Buscar versiones anteriores de este dispositivo"
+lookup_failed = "Error de búsqueda: {why}"
+history = "Versiones anteriores ({n})"
+region_na = "Región no disponible"
+android_na = "Android no disponible"
+size_na = "Tamaño no disponible"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Fecha no disponible"
+community = "El índice histórico lo mantiene la comunidad. Las descargas se limitan a dominios HTTPS de Xiaomi. Solo los ZIP Recovery pueden pasar al instalador OTA."
+prepare = "Preparando descarga"
+progress = "Descarga y verificación"
+stopping = "Deteniendo descarga…"
+downloading = "Descargando y verificando ROM…"
+completed = "Descarga de ROM completada; MD5 verificado"
+stopped = "Descarga detenida"
+failed = "Error al descargar"
+stop = "Detener descarga"
+install = "Instalar ROM verificada"
+
+
+[settings.timestamp_rollback]
+label = "Permitir retroceso de marca de tiempo del sistema"
+note = "Permite paquetes OTA con un post-timestamp o nivel de parche de seguridad inferior al actual. No omite las comprobaciones de dispositivo, formato, firma ni protección antirretroceso de hardware del bootloader. Es posible que las versiones antiguas sigan sin instalarse. Desactivado de forma predeterminada."

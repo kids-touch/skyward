@@ -110,6 +110,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Output => output(cx),
         Screen::Logs => logs(cx),
         Screen::Update => update(cx),
+        Screen::OfficialRom => official_rom(cx),
         Screen::SkywardUpdate => skyward_update(cx),
         Screen::License => license(cx),
         Screen::FontLicense => font_license(cx),
@@ -616,6 +617,12 @@ pub fn settings(cx: &Ctx) -> Frame {
     ]);
     out.extend(hits(&remembered.rows, &[Action::Toggle(Switch::RememberData), Action::Toggle(Switch::AutoWlan)]));
     y = widgets::footnote(&mut c, t, f, remembered.bottom, "关闭对应开关会清除已保存的密码和网络记录；凭据以明文保存在 /metadata/skyward/settings.json，并限制文件权限。");
+    y = widgets::section(&mut c, t, f, y, "安装兼容性");
+    let rollback = widgets::list(&mut c, t, f, y, &[
+        Row::new(l.pick(texts::settings::timestamp_rollback::LABEL)).icon(ORANGE, Icon::Shield).trail(Trail::Switch(s.allow_timestamp_rollback)),
+    ]);
+    out.extend(hits(&rollback.rows, &[Action::Toggle(Switch::TimestampRollback)]));
+    y = widgets::footnote(&mut c, t, f, rollback.bottom, l.pick(texts::settings::timestamp_rollback::NOTE));
     y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::DEBUGGING));
     let debug = widgets::list(
         &mut c,
@@ -2337,7 +2344,8 @@ fn keyboard_hits(c: &mut Canvas, t: &Theme, f: &Fonts, s: &State, enter: &str, o
 pub fn search(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
     let m = &t.m;
-    let mut c = page(cx);
+    let has_history = s.rom_history.is_some();
+    let mut c = if has_history { long_page(cx) } else { page(cx) };
     let mut out = Vec::new();
     let (at, cancel) = widgets::search_layout(t);
     let field = widgets::search_field(&mut c, t, f, at.x, at.w, at.y + at.h / 2.0, &s.search, l.pick(texts::search::HINT));
@@ -3076,6 +3084,35 @@ pub fn update(cx: &Ctx) -> Frame {
         let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::update::MERGING_NOTE));
         return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
     }
+    // Once the merge has completed there is nothing left to act on from
+    // this page. Keep the completed state visible, but do not expose the
+    // ordinary update/ROM controls underneath it.
+    if s.update == Standing::Merged {
+        let (title, detail) = fmt::update(l, &s.update, None);
+        let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::update::MERGING));
+        let row = Row::new(title).icon(GREEN, Icon::Layers).trail(Trail::None);
+        y = widgets::list(&mut c, t, f, y, &[row]).bottom;
+        if let Some(detail) = detail {
+            y = widgets::footnote(&mut c, t, f, y, &detail);
+        }
+        return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
+    }
+    // An update already written to the other slot has no action to take
+    // from this page. It will be merged automatically when that slot starts.
+    if let Standing::Installed(_) = s.update {
+        let next = match &s.boot_slots {
+            Some(Ok(slots)) => Some(slots.active),
+            _ => None,
+        };
+        let (title, detail) = fmt::update(l, &s.update, next);
+        let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::update::MERGING));
+        let row = Row::new(title).icon(ORANGE, Icon::Layers).trail(Trail::None);
+        y = widgets::list(&mut c, t, f, y, &[row]).bottom;
+        if let Some(detail) = detail {
+            y = widgets::footnote(&mut c, t, f, y, &detail);
+        }
+        return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
+    }
     let mut y = top;
     if let Some(v) = &i.os_version {
         y = widgets::section_first(&mut c, t, f, y, l.pick(texts::common::THIS_PHONE));
@@ -3086,6 +3123,11 @@ pub fn update(cx: &Ctx) -> Frame {
         y = if y == top { widgets::section_first(&mut c, t, f, y, online_update) } else { widgets::section(&mut c, t, f, y, online_update) };
         y = online(&mut c, cx, y, &mut out);
     }
+    let rom_section = if l == Lang::Hans { "官方 ROM" } else { "Official ROM" };
+    y = widgets::section(&mut c, t, f, y, rom_section);
+    let rom_row = widgets::list(&mut c, t, f, y, &[Row::new(if l == Lang::Hans { "选择设备并下载官方 ROM" } else { "Choose device and download ROM" }).icon(PURPLE, Icon::Install)]);
+    out.extend(hits(&rom_row.rows, &[Action::Open(Screen::OfficialRom)]));
+    y = rom_row.bottom;
     let next = match &s.boot_slots {
         Some(Ok(slots)) => Some(slots.active),
         _ => None,
@@ -3111,6 +3153,93 @@ pub fn update(cx: &Ctx) -> Frame {
         y = widgets::footnote(&mut c, t, f, track.y + track.h, l.pick(texts::update::CANT_GO_BACK));
     }
     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top)
+}
+
+/// Manually select a Xiaomi device codename, browse its historical Recovery
+/// packages and download one for the existing OTA installer.
+pub fn official_rom(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let has_history = s.rom_history.is_some();
+    let mut c = if has_history { long_page(cx) } else { page(cx) };
+    let mut out = Vec::new();
+    let (at, cancel) = widgets::search_layout(t);
+    let field = widgets::search_field(&mut c, t, f, at.x, at.w, at.y + at.h / 2.0, &s.search, l.pick(texts::official_rom::HINT));
+    widgets::cancel_button(&mut c, t, cancel);
+    out.push(Hit { rect: cancel, action: Action::Back });
+    if let Some(rect) = field.clear { out.push(Hit { rect, action: Action::ClearSearch }); }
+    let top = field.field.y + field.field.h + t.m.dp(12.0);
+    let mut y = top;
+    if !has_history && let Some(Ok(devices)) = &s.rom_devices {
+        y = widgets::section(&mut c, t, f, y, l.pick(texts::official_rom::CHOOSE));
+        let matches: Vec<(usize, &String)> = devices.iter().enumerate()
+            .filter(|(_, d)| s.search.trim().is_empty() || d.contains(s.search.trim()))
+            .take(12).collect();
+        let rows: Vec<Row> = matches.iter().map(|(_, d)| Row::new(d).trail(Trail::Arrow)).collect();
+        let list = widgets::list(&mut c, t, f, y, &rows);
+        let keyboard_top = t.m.h as f32 - widgets::keyboard_height(t);
+        let actions: Vec<Action> = matches.iter().map(|(index, _)| Action::SelectRomDevice(*index)).collect();
+        out.extend(list.rows.iter().zip(actions).filter(|(rect, _)| rect.y + rect.h <= keyboard_top).map(|(&rect, action)| Hit { rect, action }));
+        y = list.bottom + t.m.card_gap;
+    } else if !has_history && let Some(Err(why)) = &s.rom_devices {
+        y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::device_error(l, why));
+    }
+    let query = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::official_rom::LOOKUP)).icon(PURPLE, Icon::Globe)]);
+    out.extend(hits(&query.rows, &[Action::LookupRoms]));
+    y = query.bottom + t.m.card_gap;
+    if let Some(result) = &s.rom_history {
+        match result {
+            Err(why) => y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::lookup_failed(l, why)),
+            Ok(roms) => {
+                let title = texts::official_rom::history(l, roms.len());
+                y = widgets::section(&mut c, t, f, y, &title);
+                let details: Vec<String> = roms.iter().map(|r| format!("{} · {} · {} · {} · {} · {}",
+                    r.branch,
+                    r.region.as_deref().unwrap_or(l.pick(texts::official_rom::REGION_NA)),
+                    r.android.as_deref().unwrap_or(l.pick(texts::official_rom::ANDROID_NA)),
+                    r.size.as_deref().unwrap_or(l.pick(texts::official_rom::SIZE_NA)),
+                    if r.method == skyward_net::rom::Method::Recovery { l.pick(texts::official_rom::RECOVERY) } else { l.pick(texts::official_rom::FASTBOOT) },
+                    r.released.as_deref().unwrap_or(l.pick(texts::official_rom::DATE_NA)))).collect();
+                let rows: Vec<Row> = roms.iter().zip(&details).map(|(r, d)| Row::new(if r.version.is_empty() { &r.name } else { &r.version }).subtitle(d).trail(Trail::Arrow)).collect();
+                let list = widgets::list(&mut c, t, f, y, &rows);
+                let keyboard_top = if has_history { f32::INFINITY } else { t.m.h as f32 - widgets::keyboard_height(t) };
+                let actions: Vec<Action> = (0..rows.len()).map(Action::DownloadRom).collect();
+                out.extend(list.rows.iter().zip(actions).filter(|(rect, _)| rect.y + rect.h <= keyboard_top).map(|(&rect, action)| Hit { rect, action }));
+                y = list.bottom;
+            }
+        }
+    } else {
+        y = widgets::footnote(&mut c, t, f, y, l.pick(texts::official_rom::COMMUNITY));
+    }
+    if let Some(job) = &s.rom_job {
+        let share = match job.progress {
+            Some(Progress::Checking { done, total } | Progress::Downloading { done, total }) if total > 0 => Some((done as f32 / total as f32).clamp(0.0, 1.0)),
+            _ => None,
+        };
+        let detail = share.map(|v| format!("{:.1}%", v * 100.0)).unwrap_or_else(|| l.pick(texts::official_rom::PREPARE).to_string());
+        y = widgets::progress_card(&mut c, t, f, y, l.pick(texts::official_rom::PROGRESS), &detail, share);
+        let status = match &job.outcome {
+            None => if job.stopping { l.pick(texts::official_rom::STOPPING) } else { l.pick(texts::official_rom::DOWNLOADING) },
+            Some(DownloadEnd::Downloaded) => l.pick(texts::official_rom::COMPLETED),
+            Some(DownloadEnd::Stopped) => l.pick(texts::official_rom::STOPPED),
+            Some(DownloadEnd::Failed(_)) => l.pick(texts::official_rom::FAILED),
+        };
+        y = widgets::footnote(&mut c, t, f, y, status);
+        if job.outcome.is_none() {
+            let stop = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::official_rom::STOP)).trail(Trail::None)]);
+            out.extend(hits(&stop.rows, &[Action::StopRomDownload]));
+            y = stop.bottom;
+        }
+    }
+    if s.rom_downloaded.is_some() {
+        let install = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::official_rom::INSTALL)).icon(GREEN, Icon::Install)]);
+        out.extend(hits(&install.rows, &[Action::InstallRom]));
+        y = install.bottom;
+    }
+    if !has_history {
+        keyboard_hits(&mut c, t, f, s, l.pick(texts::search::SEARCH), &mut out);
+    }
+    let canvas = if has_history { fit(c, t, y) } else { c };
+    Frame { back: false, caret: (!has_history).then_some(field.caret), ..Frame::new(t, canvas, out, l.pick(texts::official_rom::TITLE), 0.0) }
 }
 
 /// Asking the update server for the newest system, then its full package:
