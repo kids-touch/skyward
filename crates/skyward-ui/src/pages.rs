@@ -2785,7 +2785,12 @@ pub fn advanced(cx: &Ctx) -> Frame {
 /// the stock OTA and Skyward's own updater.
 pub fn online_roms(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, &cx.state, cx.state.lang);
-    let mut c = long_page(cx);
+    // The ROM catalogue can contain far more rows than an ordinary page.
+    // Size its backing canvas for the number of entries instead of using
+    // long_page's fixed three-screen height, which clips long catalogues.
+    let extra_rows = (s.online_roms.len() as u32).saturating_mul(t.m.dp(120.0).ceil() as u32);
+    let page_height = t.m.h.saturating_add(extra_rows).saturating_add(t.m.h);
+    let mut c = sheet(cx, page_height, t.pal.bg);
     let mut out = Vec::new();
     let top = t.m.content_top;
     if s.online_rom_file.is_some() && s.online_rom_download.as_ref().is_some_and(|job| job.outcome.as_ref().is_some_and(|result| result.is_ok())) {
@@ -2825,13 +2830,6 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         let list = widgets::list(&mut c, t, f, y, &rows);
         out.extend(hits(&list.rows, &(0..rows.len()).map(Action::SelectOnlineRom).collect::<Vec<_>>()));
         y = list.bottom;
-        if let Some(index) = s.online_rom_selected.and_then(|i| s.online_roms.get(i)) {
-            let enabled = index.url.is_some() && !s.online_rom_download.as_ref().is_some_and(|d| d.outcome.is_none());
-            let row = Row::new(if l == Lang::Hans { "下载所选 Recovery ROM" } else { "Download selected Recovery ROM" });
-            let button = widgets::list(&mut c, t, f, y + t.m.card_gap, &[row]);
-            if enabled { out.extend(hits(&button.rows, &[Action::DownloadOnlineRom])); }
-            y = button.bottom;
-        }
     } else if !s.online_rom_checking && s.online_rom_errors.is_empty() {
         y = widgets::footnote(&mut c, t, f, y, if l == Lang::Hans { "尚无可用结果。请连接网络后刷新。" } else { "No results yet. Connect to a network and refresh." });
     }
@@ -2858,7 +2856,23 @@ pub fn online_roms(cx: &Ctx) -> Frame {
             y = widgets::footnote(&mut c, t, f, y, &format!("{}: {why}", if l == Lang::Hans { "下载失败" } else { "Download failed" }));
         }
     }
-    Frame::new(t, fit(c, t, y), out, if l == Lang::Hans { "在线 ROM 更新" } else { "Online ROM updates" }, top)
+    let mut frame = Frame::new(t, fit(c, t, y), out, if l == Lang::Hans { "在线 ROM 更新" } else { "Online ROM updates" }, top);
+
+    // Keep the download action fixed above the gesture area while the
+    // catalogue itself remains independently scrollable.
+    let dock = s.online_rom_selected
+        .and_then(|i| s.online_roms.get(i))
+        .filter(|rom| {
+            rom.url.is_some()
+                && !s.online_rom_download.as_ref().is_some_and(|job| job.outcome.is_none())
+        })
+        .map(|_| {
+            let label = if l == Lang::Hans { "下载所选 Recovery ROM" } else { "Download selected Recovery ROM" };
+            let (canvas, rects) = widgets::dock_bar(t, f, t.pal.bg, &[label]);
+            Dock { canvas, hits: hits(&rects, &[Action::DownloadOnlineRom]) }
+        });
+    frame.dock = dock;
+    frame
 }
 
 /// Giving the data partition's files the SELinux labels the installed
