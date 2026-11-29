@@ -26,7 +26,7 @@ use crate::widgets::{self, Bar, Bolt, Cap, Layer, WlanMark};
 use skyward_info::DeviceInfo;
 use skyward_install::{Event, ImageKind, Outcome, Place as FlashPlace, Reflash, Refusal, Stage, Target as FlashTarget};
 use skyward_net::download::{Failure, Progress};
-use skyward_net::github::{Build, DownloadSource, Newest};
+use skyward_net::github::{Build, DownloadSource as SkywardSource, Newest};
 use skyward_net::release::{Release, Unanswered};
 use skyward_net::supplicant::Security;
 use skyward_net::wlan::{Joined, Network, Power, Stage as Joining, Traffic, Wlan};
@@ -34,6 +34,9 @@ use skyward_systems::{Overview, Who};
 use skyward_vab::{BootSlots, Hold, Slot, SnapshotState, Standing};
 
 mod act;
+mod downloads;
+mod browser;
+mod aera;
 mod backup;
 mod decrypt;
 mod draw;
@@ -66,6 +69,10 @@ mod wipe;
 mod wlan;
 
 pub use backup::*;
+pub use act::download_name;
+pub use browser::*;
+pub use downloads::{DownloadSource, DownloadState, ManagerDownload, ManagerDownloads};
+pub use aera::{Aera, AeraPanel};
 pub use decrypt::*;
 pub use entry::*;
 pub use filesystem::*;
@@ -91,6 +98,12 @@ pub use wlan::*;
 /// The dates the charging screen can show, by name: the month and day with
 /// the lunar date, the whole date, or none.
 pub const AOD_DATES: [&str; 3] = ["lunar", "full", "none"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadEventKind { Started, Progress, Finished, Failed, Cancelled }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AeraTouchKind { Down, Move, Up }
 
 /// The pages of the recovery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +146,20 @@ pub enum Screen {
     Advanced,
     Files,
     /// One file, and what can be done with it.
+    Browser,
+    BrowserAddress,
+    AeraBrowser,
+    AeraAddress,
+    BrowserDownloads,
+    Downloads,
+    DownloadLink,
+    BrowserForm,
+    BrowserFull,
+    BrowserTabs,
+    BrowserQuick,
+    BrowserMenu,
+    BrowserHistory,
+    BrowserBookmarks,
     FileInfo,
     /// The permission bits of the entry the file page shows, a switch each.
     Permissions,
@@ -396,6 +423,75 @@ pub enum Action {
     /// to look in, a text file to edit, or what can be done with any other.
     OpenEntry(usize),
     /// Open the terminal in the folder the file manager shows.
+    Aera { x: u16, y: u16 },
+    BrowserAddress,
+    BrowserSaveFile,
+    BrowserQuickOpen(usize),
+    BrowserQuick,
+    BrowserQuickAdd,
+    BrowserQuickRemove(usize),
+    BrowserQuickReset,
+    BrowserHistory(usize),
+    BrowserDownloads,
+    BrowserFull,
+    BrowserBasic,
+    BrowserPluginTap(u16, u16),
+    BrowserPluginPinch(f32),
+    BrowserPluginText,
+    AeraBack,
+    AeraForward,
+    AeraReload,
+    AeraAddress,
+    AeraOpen,
+    AeraTap(u16, u16),
+    AeraKey(u32),
+    AeraKeyboardHide,
+    AeraPanelOpen(AeraPanel),
+    AeraPanelClose,
+    AeraHistoryOpen(usize),
+    AeraBookmarkOpen(usize),
+    AeraBookmarkCurrent,
+    OpenDownloads,
+    OpenDownloadLink,
+    DownloadBegin,
+    DownloadCancel(u64),
+    DownloadRetry(u64),
+    DownloadClear,
+    BrowserPluginScroll(f32),
+    BrowserPluginReload,
+    BrowserPluginStop,
+    BrowserPluginStart,
+    BrowserPluginInstall,
+    BrowserPluginRemove,
+    BrowserPluginDownload,
+    BrowserStop,
+    BrowserStopDownload,
+    BrowserOpenDownload(usize),
+    BrowserClearAddress,
+    BrowserTabs,
+    BrowserNewTab,
+    BrowserPickTab(usize),
+    BrowserCloseTab(usize),
+    BrowserMenu,
+    BrowserBookmark,
+    BrowserHistoryList,
+    BrowserBookmarksList,
+    BrowserMarkOpen(usize),
+    BrowserMarkRemove(usize),
+    BrowserLink(usize),
+    BrowserBack,
+    BrowserForward,
+    BrowserReload,
+    BrowserHome,
+    BrowserFormField(usize, usize),
+    BrowserFormSubmit(usize),
+    BrowserFormClose,
+    BrowserFullLoad,
+    BrowserKeyboard,
+    BrowserScrollUp,
+    BrowserScrollDown,
+    BrowserZoomIn,
+    BrowserZoomOut,
     TerminalHere,
     /// Open the entry at this place in a place's folder: a folder to look
     /// in, or the file to install.
@@ -493,7 +589,7 @@ pub enum Action {
     /// Ask GitHub for Skyward's newest release.
     CheckSkyward,
     /// Choose the source used for Skyward's own update download.
-    SkywardDownloadSource(DownloadSource),
+    SkywardDownloadSource(SkywardSource),
     /// Download the newest release's build for the phone and write it into
     /// the recovery partitions.
     UpdateSkyward,
@@ -658,6 +754,30 @@ pub enum Effect {
     Unmount(String),
     /// List the folder at this path for the file manager.
     ReadDir(String),
+    BrowserOpen { url: String, cookie: Option<String> },
+    BrowserSubmit { url: String, fields: Vec<(String, String)>, post: bool, cookie: Option<String> },
+    BrowserDownload { url: String, name: String, path: String },
+    StopBrowser,
+    BrowserPluginInstall { archive: String, dir: String },
+    BrowserPluginDownload { url: String, path: String },
+    BrowserPluginStart { dir: String, url: String, out: String },
+    BrowserPluginTap { x: u16, y: u16 },
+    BrowserPluginPinch { scale: f64 },
+    BrowserPluginText(String),
+    BrowserPluginReload,
+    BrowserPluginScroll { dy: i64 },
+    BrowserPluginStop,
+    BrowserPluginRemove { dir: String },
+    AeraStart { url: String },
+    AeraOpen { url: String },
+    AeraBack,
+    AeraForward,
+    AeraReload,
+    AeraTap { x: u16, y: u16 },
+    AeraTouch { kind: AeraTouchKind, x: u16, y: u16 },
+    DownloadStart { id: u64, url: String, name: String, path: String },
+    DownloadStop { id: u64, source: DownloadSource },
+    AeraKey { value: u32 },
     /// List the folder at this path from the top of a place, to choose a
     /// file to install in, telling what it holds with [`App::set_place`].
     ReadPlace(Place, String),
@@ -786,7 +906,7 @@ pub enum Effect {
     /// Download `build` from the chosen source and write it into the
     /// recovery partitions, telling how it goes with [`App::skyward_progress`]
     /// and [`App::skyward_ended`].
-    UpdateSkyward { build: Build, source: DownloadSource },
+    UpdateSkyward { build: Build, source: SkywardSource },
     StopSkywardUpdate,
     /// Merge the update that waits in the slot the phone runs from,
     /// telling how it goes with [`App::set_update`].
@@ -795,6 +915,8 @@ pub enum Effect {
 
 enum Drag {
     Idle,
+    /// A finger currently touching the live AERA web viewport.
+    Aera { x: u16, y: u16 },
     /// Finger down and not yet past the touch slop. `edge` is set when the
     /// press began at a screen edge (true for the left one).
     /// `at` is when it came down: held long enough over an entry of the file
@@ -808,7 +930,7 @@ enum Drag {
     Held,
     Scroll { last: f32 },
     /// A horizontal swipe across the home status card.
-    StatusSwipe { start_x: f32, start_y: f32, start_offset: f32, changed: bool },
+    StatusSwipe { start_x: f32, start_y: f32, changed: bool },
     /// Swiping in from a screen edge, the finger now `x` across; the cue
     /// keeps to height `cy`, set by where the swipe began. Past the
     /// threshold, lifting goes back.
@@ -1559,6 +1681,8 @@ impl App {
     }
 
     pub fn theme(&self) -> Theme {
+        // Keep the reference layout and metrics identical in both themes;
+        // only the palette changes when the user's theme preference changes.
         if self.state.dark {
             Theme::dark(self.w, self.h, self.px_per_dp)
         } else {
