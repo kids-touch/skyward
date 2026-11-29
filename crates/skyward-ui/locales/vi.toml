@@ -1518,10 +1518,6 @@ other_root = "Hãy khôi phục image boot của trình quản lý root kia trư
 
 [official_rom]
 title = "ROM chính thức"
-hint = "Nhập mã thiết bị, ví dụ shennong"
-choose = "Chọn mã thiết bị"
-device_error = "Danh sách thiết bị hiện không khả dụng: {why}. Bạn cũng có thể nhập mã trực tiếp."
-lookup = "Tìm các phiên bản cũ của thiết bị này"
 lookup_failed = "Tìm kiếm thất bại: {why}"
 history = "Các phiên bản cũ ({n})"
 region_na = "Không rõ khu vực"

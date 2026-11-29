@@ -1684,10 +1684,6 @@ other_root = "Restore the other root manager's boot image first; both cannot sta
 
 [official_rom]
 title = "Official ROM"
-hint = "Device codename, e.g. shennong"
-choose = "Choose a device codename"
-device_error = "Device list is unavailable: {why}. You can also enter a codename directly."
-lookup = "Find historical versions for this device"
 lookup_failed = "Lookup failed: {why}"
 history = "Historical versions ({n})"
 region_na = "Region N/A"

@@ -1525,10 +1525,6 @@ other_root = "Restaure primeiro a imagem boot do outro gerenciador de root; os d
 
 [official_rom]
 title = "ROM oficial"
-hint = "Digite o codinome do dispositivo, ex.: shennong"
-choose = "Escolher codinome do dispositivo"
-device_error = "A lista de dispositivos está indisponível: {why}. Você também pode digitar o codinome diretamente."
-lookup = "Buscar versões anteriores deste dispositivo"
 lookup_failed = "Falha na busca: {why}"
 history = "Versões anteriores ({n})"
 region_na = "Região indisponível"

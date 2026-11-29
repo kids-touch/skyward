@@ -1518,10 +1518,6 @@ other_root = "Önce diğer root yöneticisinin önyükleme imajını geri yükle
 
 [official_rom]
 title = "Resmî ROM"
-hint = "Cihaz kod adını girin, ör. shennong"
-choose = "Cihaz kod adını seçin"
-device_error = "Cihaz listesi kullanılamıyor: {why}. Kod adını doğrudan da girebilirsiniz."
-lookup = "Bu cihazın geçmiş sürümlerini bul"
 lookup_failed = "Arama başarısız: {why}"
 history = "Geçmiş sürümler ({n})"
 region_na = "Bölge bilgisi yok"

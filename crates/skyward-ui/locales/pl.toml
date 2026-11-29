@@ -1532,10 +1532,6 @@ other_root = "Najpierw przywróć obraz boot drugiego menedżera root; oba nie m
 
 [official_rom]
 title = "Oficjalny ROM"
-hint = "Wpisz kod urządzenia, np. shennong"
-choose = "Wybierz kod urządzenia"
-device_error = "Lista urządzeń jest niedostępna: {why}. Możesz też wpisać kod ręcznie."
-lookup = "Znajdź starsze wersje dla tego urządzenia"
 lookup_failed = "Wyszukiwanie nie powiodło się: {why}"
 history = "Starsze wersje ({n})"
 region_na = "Brak danych regionu"
