@@ -53,20 +53,23 @@ pub fn history(agent: &ureq::Agent, codename: &str) -> Result<Vec<Rom>> {
         .with_context(|| format!("open XiaomiROM device page {topic}"))?;
 
     let mut found = Vec::new();
-    for (href, label, offset) in anchors(&page) {
-        // Current XiaomiROM titles links "Download OSx..." rather than
-        // using the old exact label "Download".
-        if !label.to_ascii_lowercase().starts_with("download") || !href.contains("/download/") {
+    for (href, _label, offset) in anchors(&page) {
+        // Do not depend on the translated/changed anchor caption. The
+        // /download/ URL is the stable identifier for a ROM detail page.
+        if !href.to_ascii_lowercase().contains("/download/") {
             continue;
         }
-        let prefix = &page[..offset.min(page.len())];
-        let lower = prefix.to_ascii_lowercase();
-        let recovery_at = lower.rfind("recovery");
-        let fastboot_at = lower.rfind("fastboot");
-        let method = if recovery_at > fastboot_at { Method::Recovery } else { Method::Fastboot };
-        let beta_at = lower.rfind("weekly/beta");
-        let stable_at = lower.rfind("stable");
-        let branch = if beta_at > stable_at { "beta" } else { "stable" };
+        let method = method_from_heading(&page, offset).unwrap_or_else(|| {
+            // Fallback for older page layouts without semantic headings.
+            let prefix = &page[..offset.min(page.len())];
+            let lower = prefix.to_ascii_lowercase();
+            if lower.rfind("fastboot") > lower.rfind("recovery") {
+                Method::Fastboot
+            } else {
+                Method::Recovery
+            }
+        });
+        let branch = branch_from_heading(&page, offset);
 
         let detail_url = absolute_url(&href);
         let detail = fetch_text(agent, &detail_url)
@@ -168,14 +171,100 @@ fn absolute_url(href: &str) -> String {
 
 fn official_download(html: &str, method: Method) -> Result<(String, String)> {
     let extension = match method { Method::Recovery => ".zip", Method::Fastboot => ".tgz" };
-    for (href, label, _) in anchors(html) {
-        if label.to_ascii_lowercase().contains("xiaomi server") && is_xiaomi_download_url(&href) {
-            let name = href.split(['?', '#']).next().unwrap_or(&href)
-                .rsplit('/').next().unwrap_or("").to_string();
-            if name.to_ascii_lowercase().ends_with(extension) { return Ok((name, href)); }
+
+    // XiaomiROM localizes these captions ("Xiaomi Server", "小米官方", etc.)
+    // and may change their wording. Trust the validated Xiaomi host and
+    // package extension, not the visible button text.
+    for (href, _label, _) in anchors(html) {
+        if !is_xiaomi_download_url(&href) {
+            continue;
+        }
+        let name = href.split(['?', '#']).next().unwrap_or(&href)
+            .rsplit('/').next().unwrap_or("").to_string();
+        if name.to_ascii_lowercase().ends_with(extension) {
+            return Ok((name, href));
         }
     }
-    bail!("no official Xiaomi Server {extension} link found")
+
+    // Some page layouts place the direct URL in data attributes or inline
+    // scripts rather than a normal anchor. Scan URL-like text as a fallback.
+    for candidate in html.split_whitespace() {
+        let candidate = candidate.trim_matches(|c: char| {
+            matches!(c, '"' | '\\'' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '<' | '>')
+        });
+        let candidate = decode_entities(candidate);
+        if is_xiaomi_download_url(&candidate) {
+            let name = candidate.split(['?', '#']).next().unwrap_or(&candidate)
+                .rsplit('/').next().unwrap_or("").to_string();
+            if name.to_ascii_lowercase().ends_with(extension) {
+                return Ok((name, candidate));
+            }
+        }
+    }
+
+    bail!("no official Xiaomi {extension} download link found")
+}
+
+/// Determine the flash method from the nearest preceding semantic heading.
+/// This avoids the page title "Fastboot & Recovery ROM" contaminating the
+/// classification of the first Fastboot section.
+fn method_from_heading(html: &str, offset: usize) -> Option<Method> {
+    let before = &html[..offset.min(html.len())];
+    let lower = before.to_ascii_lowercase();
+    let mut cursor = 0;
+    let mut latest: Option<String> = None;
+
+    while let Some(rel) = lower[cursor..].find("<h") {
+        let start = cursor + rel;
+        let Some(tag_end_rel) = lower[start..].find('>') else { break };
+        let tag_end = start + tag_end_rel;
+        let tag_name = lower[start + 1..tag_end].trim();
+        if tag_name.starts_with('h') && tag_name[1..].chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            let level = tag_name[1..].chars().next().unwrap();
+            let close_tag = format!("</h{level}>");
+            if let Some(close_rel) = lower[tag_end + 1..].find(&close_tag) {
+                let close = tag_end + 1 + close_rel;
+                latest = Some(strip_tags(&before[tag_end + 1..close]).to_ascii_lowercase());
+                cursor = close + close_tag.len();
+                continue;
+            }
+        }
+        cursor = tag_end + 1;
+    }
+
+    let heading = latest?;
+    if heading.contains("fastboot") { Some(Method::Fastboot) }
+    else if heading.contains("recovery") { Some(Method::Recovery) }
+    else { None }
+}
+
+/// Infer stable/beta from the nearest preceding heading, with stable as default.
+fn branch_from_heading(html: &str, offset: usize) -> String {
+    let before = &html[..offset.min(html.len())];
+    let lower = before.to_ascii_lowercase();
+    let mut cursor = 0;
+    let mut latest = String::new();
+
+    while let Some(rel) = lower[cursor..].find("<h") {
+        let start = cursor + rel;
+        let Some(tag_end_rel) = lower[start..].find('>') else { break };
+        let tag_end = start + tag_end_rel;
+        let tag_name = lower[start + 1..tag_end].trim();
+        if tag_name.starts_with('h') && tag_name[1..].chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            let level = tag_name[1..].chars().next().unwrap();
+            let close_tag = format!("</h{level}>");
+            if let Some(close_rel) = lower[tag_end + 1..].find(&close_tag) {
+                let close = tag_end + 1 + close_rel;
+                latest = strip_tags(&before[tag_end + 1..close]).to_ascii_lowercase();
+                cursor = close + close_tag.len();
+                continue;
+            }
+        }
+        cursor = tag_end + 1;
+    }
+
+    if latest.contains("weekly") || latest.contains("beta") { "beta".into() }
+    else { "stable".into() }
 }
 
 fn version_from_name(name: &str) -> String {
@@ -249,6 +338,31 @@ mod tests {
             version_from_name("shennong_images_OS3.0.310.0.WNBCNXM_20261010.0000.00_16.0_cn_5d49e82771.tgz"),
             "OS3.0.310.0.WNBCNXM"
         );
+    }
+
+    #[test]
+    fn method_detection_uses_nearest_section_heading_not_page_title() {
+        let html = r#"
+            <h1>Xiaomi 14 Pro China Fastboot &amp; Recovery ROM</h1>
+            <h2>Download Xiaomi 14 Pro Stable Fastboot ROM</h2>
+            <a href="/en/download/fastboot-version/">Download OS3</a>
+            <h2>Download Xiaomi 14 Pro Stable Recovery ROM</h2>
+            <a href="/en/download/recovery-version/">Download OS3</a>
+        "#;
+        let links = anchors(html);
+        assert_eq!(method_from_heading(html, links[0].2), Some(Method::Fastboot));
+        assert_eq!(method_from_heading(html, links[1].2), Some(Method::Recovery));
+    }
+
+    #[test]
+    fn official_download_does_not_depend_on_localized_caption() {
+        let html = r#"
+            <a href="https://bigota.d.miui.com/a/shennong-ota_full-OS3.0.1.0.WNBCNXM.zip">小米官方</a>
+            <a href="https://bigota.d.miui.com/b/shennong_images_OS3.0.1.0.WNBCNXM_20261010.tgz">Official mirror</a>
+            <a href="https://example.com/shennong-ota.zip">Xiaomi Server</a>
+        "#;
+        assert!(official_download(html, Method::Recovery).unwrap().0.ends_with(".zip"));
+        assert!(official_download(html, Method::Fastboot).unwrap().0.ends_with(".tgz"));
     }
 
     #[test]
