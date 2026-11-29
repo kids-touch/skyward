@@ -1129,7 +1129,11 @@ fn install_options(app: &App) -> Options {
     // themselves, and it says in the kernel log what it found; a check here
     // could only turn the switch off without a word, as it did whenever the
     // links this page looks for were not the ones the phone has.
-    Options { keep: app.state.keep_recovery, signed: app.state.check_signature }
+    Options {
+        keep: app.state.keep_recovery,
+        signed: app.state.check_signature,
+        allow_timestamp_rollback: app.state.allow_timestamp_rollback,
+    }
 }
 
 /// How often the WLAN page scans while it shows.
@@ -1390,6 +1394,8 @@ struct Pages<'a> {
     /// Asking the update server, and downloading the full package.
     checker: Option<updates::Worker>,
     downloader: Option<updates::Worker>,
+    /// ROM history lookup or Xiaomi-hosted Recovery package download.
+    rom_worker: Option<updates::Worker>,
     /// Asking GitHub for Skyward's newest release, and updating to it.
     skyward_checker: Option<updates::Worker>,
     skyward_updater: Option<updates::Worker>,
@@ -1648,6 +1654,7 @@ impl<'a> Pages<'a> {
             pending_unlock: None,
             checker: None,
             downloader: None,
+            rom_worker: None,
             skyward_checker: None,
             skyward_updater: None,
             root_worker: None,
@@ -2219,6 +2226,9 @@ impl<'a> Pages<'a> {
         if let Some(d) = &self.downloader {
             fds.push(d.fd());
         }
+        if let Some(r) = &self.rom_worker {
+            fds.push(r.fd());
+        }
         if let Some(c) = &self.skyward_checker {
             fds.push(c.fd());
         }
@@ -2262,6 +2272,7 @@ impl<'a> Pages<'a> {
             || self.part_worker.is_some()
             || self.checker.is_some()
             || self.downloader.is_some()
+            || self.rom_worker.is_some()
             || self.skyward_checker.is_some()
             || self.skyward_updater.is_some()
             || self.root_worker.is_some()
@@ -2961,13 +2972,36 @@ impl Pages<'_> {
                     self.app.download_ended(end, have, now);
                     fetched = true;
                 }
-                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) | updates::Event::Writing { .. } => {
+                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) | updates::Event::RomDevices(_) | updates::Event::RomHistory(_) | updates::Event::Writing { .. } => {
                     unreachable!("a download asks nothing of its own, and writes nothing")
                 }
             }
         }
         if fetched {
             self.downloader = None;
+        }
+        let told = self.rom_worker.as_ref().map(updates::Worker::events).unwrap_or_default();
+        let mut rom_done = false;
+        for ev in told {
+            match ev {
+                updates::Event::RomDevices(result) => { self.app.rom_devices_loaded(result); rom_done = true; },
+                updates::Event::RomHistory(result) => { self.app.rom_history_loaded(result); rom_done = true; },
+                updates::Event::Progress(progress, rate) => self.app.rom_download_progress(progress, rate),
+                updates::Event::Ended(end) => {
+                    let end = match end {
+                        updates::End::Downloaded => DownloadEnd::Downloaded,
+                        updates::End::Stopped => DownloadEnd::Stopped,
+                        updates::End::Failed(why) => DownloadEnd::Failed(why),
+                        updates::End::Updated(_) | updates::End::NotWritten(_) | updates::End::WriteFailed(..) => unreachable!("ROM download does not flash recovery images"),
+                    };
+                    self.app.rom_download_ended(end, now);
+                    rom_done = true;
+                }
+                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) | updates::Event::Writing { .. } => unreachable!("ROM task does not check system updates or write images"),
+            }
+        }
+        if rom_done {
+            self.rom_worker = None;
         }
         Ok(())
     }
@@ -3005,7 +3039,7 @@ impl Pages<'_> {
                     self.app.skyward_ended(end, now);
                     updated = true;
                 }
-                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) => unreachable!("an update asks nothing of its own"),
+                updates::Event::Checked(_) | updates::Event::SkywardChecked(_) | updates::Event::RomDevices(_) | updates::Event::RomHistory(_) => unreachable!("an update asks nothing of its own"),
             }
         }
         if updated {
@@ -3530,6 +3564,24 @@ impl Pages<'_> {
             Effect::CheckUpdate => self.check_update()?,
             Effect::Download(release) => self.download(release, now)?,
             Effect::StopDownload => self.downloader.as_ref().context("there is no download to stop")?.stop(),
+            Effect::ReadRomDevices => {
+                ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
+                self.rom_worker = Some(updates::Worker::start(updates::Task::RomDevices, self.servers.clone())?);
+            }
+            Effect::LookupRoms(codename) => {
+                ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
+                self.rom_worker = Some(updates::Worker::start(updates::Task::RomHistory { codename }, self.servers.clone())?);
+            }
+            Effect::DownloadRom(rom) => {
+                ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
+                ensure!(rom.method == skyward_net::rom::Method::Recovery, "Fastboot archives cannot be passed to the Recovery OTA installer");
+                ensure!(skyward_net::rom::is_xiaomi_download_url(&rom.url), "ROM download URL is not an official Xiaomi HTTPS host");
+                let name = Path::new(&rom.url).file_name().and_then(|n| n.to_str()).context("ROM URL has no safe filename")?;
+                ensure!(!name.is_empty() && name == rom.name && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_'), "ROM filename contains unsafe characters or does not match its indexed name");
+                let path = Path::new(skyward_crypto::data::SDCARD).join("downloaded_rom").join(name);
+                self.rom_worker = Some(updates::Worker::start(updates::Task::RomDownload { rom, path }, self.servers.clone())?);
+            }
+            Effect::StopRomDownload => self.rom_worker.as_ref().context("there is no ROM download to stop")?.stop(),
             Effect::CheckSkyward => {
                 ensure!(self.skyward_checker.is_none(), "GitHub is being asked already");
                 let probe = cfg.wlan.as_ref().context("the phone's WLAN is not brought up")?.probe.clone();
