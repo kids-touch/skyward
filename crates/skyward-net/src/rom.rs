@@ -163,9 +163,23 @@ fn version_from_name(name: &str) -> String {
     let upper = stem.to_ascii_uppercase();
     if let Some(at) = upper.find("OS") {
         let tail = &stem[at..];
-        let end = tail
+        let mut end = tail
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
             .unwrap_or(tail.len());
+
+        // Fastboot filenames append a build date after the ROM version,
+        // for example: OS3.0.1.0.WNBCNXM_20261010.0000.00_16.0_cn.
+        // The date is package metadata, not part of the MIUI version.
+        let bytes = tail.as_bytes();
+        for index in 1..bytes.len().saturating_sub(7) {
+            if bytes[index] == b'_' &&
+                bytes[index + 1..index + 9].len() == 8 &&
+                bytes[index + 1..index + 9].iter().all(u8::is_ascii_digit)
+            {
+                end = end.min(index);
+                break;
+            }
+        }
         return tail[..end].to_string();
     }
     stem.to_string()
@@ -227,5 +241,9 @@ mod tests {
         assert!(fastboot.0.contains("OS3.0.1.0"));
         assert_eq!(version_from_name(&recovery.0), "OS3.0.1.0.WNBCNXM");
         assert_eq!(version_from_name(&fastboot.0), "OS3.0.1.0.WNBCNXM");
+        assert_eq!(
+            version_from_name("shennong_images_OS3.0.310.0.WNBCNXM_20261010.0000.00_16.0_cn_5d49e82771.tgz"),
+            "OS3.0.310.0.WNBCNXM"
+        );
     }
 }
