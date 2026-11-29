@@ -1506,3 +1506,35 @@ auto_patch = "インストール後に自動パッチ"
 auto_patch_note = "更新の書き込み後、再起動する前に新しいスロットの boot イメージをインストール済みの root でパッチします。"
 none = "オフ"
 other_root = "先にもう一方の root マネージャーの boot イメージを復元してください。両方は共存できません。"
+
+
+
+[official_rom]
+title = "公式 ROM"
+hint = "デバイスコードを入力（例：shennong）"
+choose = "デバイスコードを選択"
+device_error = "デバイス一覧を利用できません：{why}。コードを直接入力することもできます。"
+lookup = "このデバイスの過去のバージョンを検索"
+lookup_failed = "検索失敗：{why}"
+history = "過去のバージョン（{n}）"
+region_na = "地域情報なし"
+android_na = "Android 情報なし"
+size_na = "サイズ情報なし"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "日付情報なし"
+community = "履歴インデックスはコミュニティによって管理されています。ダウンロード先は Xiaomi の HTTPS ドメインに限定されます。OTA インストーラーで使用できるのは Recovery ZIP のみです。"
+prepare = "ダウンロード準備中"
+progress = "ダウンロードと検証"
+stopping = "ダウンロードを停止中…"
+downloading = "ROM をダウンロードして検証中…"
+completed = "ROM のダウンロード完了、MD5 検証済み"
+stopped = "ダウンロードを停止しました"
+failed = "ダウンロード失敗"
+stop = "ダウンロードを停止"
+install = "検証済み ROM をインストール"
+
+
+[settings.timestamp_rollback]
+label = "システムのタイムスタンプ巻き戻しを許可"
+note = "有効にすると、現在のシステムより低い post-timestamp またはセキュリティパッチレベルの OTA パッケージを許可します。デバイス、パッケージ形式、署名、Bootloader のハードウェアロールバック防止は回避しません。古いバージョンはインストールできない場合があります。既定では無効です。"

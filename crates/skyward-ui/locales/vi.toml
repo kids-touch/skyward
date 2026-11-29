@@ -1513,3 +1513,35 @@ auto_patch = "Tự vá sau khi cài đặt"
 auto_patch_note = "Sau khi bản cập nhật được ghi, vá image boot của slot mới bằng root đã cài trước khi khởi động lại."
 none = "Tắt"
 other_root = "Hãy khôi phục image boot của trình quản lý root kia trước; cả hai không thể cùng tồn tại."
+
+
+
+[official_rom]
+title = "ROM chính thức"
+hint = "Nhập mã thiết bị, ví dụ shennong"
+choose = "Chọn mã thiết bị"
+device_error = "Danh sách thiết bị hiện không khả dụng: {why}. Bạn cũng có thể nhập mã trực tiếp."
+lookup = "Tìm các phiên bản cũ của thiết bị này"
+lookup_failed = "Tìm kiếm thất bại: {why}"
+history = "Các phiên bản cũ ({n})"
+region_na = "Không rõ khu vực"
+android_na = "Không rõ Android"
+size_na = "Không rõ dung lượng"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Không rõ ngày"
+community = "Chỉ mục lịch sử do cộng đồng duy trì. Tải xuống chỉ chấp nhận tên miền HTTPS của Xiaomi. Chỉ Recovery ZIP mới có thể chuyển sang trình cài đặt OTA."
+prepare = "Đang chuẩn bị tải xuống"
+progress = "Tải xuống và xác minh"
+stopping = "Đang dừng tải xuống…"
+downloading = "Đang tải xuống và xác minh ROM…"
+completed = "Đã tải ROM và xác minh MD5"
+stopped = "Đã dừng tải xuống"
+failed = "Tải xuống thất bại"
+stop = "Dừng tải xuống"
+install = "Cài đặt ROM đã xác minh"
+
+
+[settings.timestamp_rollback]
+label = "Cho phép quay lui dấu thời gian hệ thống"
+note = "Cho phép gói OTA có post-timestamp hoặc cấp bản vá bảo mật thấp hơn hệ thống hiện tại. Không bỏ qua kiểm tra thiết bị, định dạng gói, chữ ký hoặc cơ chế chống quay lui phần cứng của bootloader. Phiên bản cũ vẫn có thể không cài đặt được. Mặc định tắt."

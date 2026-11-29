@@ -1520,3 +1520,35 @@ auto_patch = "Aplicar patch automaticamente após instalar"
 auto_patch_note = "Depois de gravar uma atualização, aplica o patch na imagem boot do novo slot com o root instalado antes de reiniciar."
 none = "Desativado"
 other_root = "Restaure primeiro a imagem boot do outro gerenciador de root; os dois não podem coexistir."
+
+
+
+[official_rom]
+title = "ROM oficial"
+hint = "Digite o codinome do dispositivo, ex.: shennong"
+choose = "Escolher codinome do dispositivo"
+device_error = "A lista de dispositivos está indisponível: {why}. Você também pode digitar o codinome diretamente."
+lookup = "Buscar versões anteriores deste dispositivo"
+lookup_failed = "Falha na busca: {why}"
+history = "Versões anteriores ({n})"
+region_na = "Região indisponível"
+android_na = "Android indisponível"
+size_na = "Tamanho indisponível"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Data indisponível"
+community = "O índice de versões é mantido pela comunidade. Os downloads são restritos a domínios HTTPS da Xiaomi. Somente Recovery ZIP pode seguir para o instalador OTA."
+prepare = "Preparando download"
+progress = "Download e verificação"
+stopping = "Parando download…"
+downloading = "Baixando e verificando ROM…"
+completed = "Download da ROM concluído; MD5 verificado"
+stopped = "Download interrompido"
+failed = "Falha no download"
+stop = "Parar download"
+install = "Instalar ROM verificada"
+
+
+[settings.timestamp_rollback]
+label = "Permitir retrocesso do timestamp do sistema"
+note = "Permite pacotes OTA com post-timestamp ou nível de patch de segurança inferior ao do sistema atual. Não ignora as verificações de dispositivo, formato do pacote, assinatura ou proteção anti-rollback de hardware do bootloader. Versões antigas ainda podem não instalar. Desativado por padrão."

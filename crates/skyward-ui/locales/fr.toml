@@ -1520,3 +1520,35 @@ auto_patch = "Patch automatique après installation"
 auto_patch_note = "Après l'écriture d'une mise à jour, patcher l'image boot du nouveau slot avec le root installé avant de redémarrer."
 none = "Désactivé"
 other_root = "Restaurez d'abord l'image boot de l'autre gestionnaire root ; les deux ne peuvent pas coexister."
+
+
+
+[official_rom]
+title = "ROM officielle"
+hint = "Saisissez le code appareil, ex. shennong"
+choose = "Choisir un code appareil"
+device_error = "Liste des appareils indisponible : {why}. Vous pouvez aussi saisir directement un code."
+lookup = "Rechercher les anciennes versions de cet appareil"
+lookup_failed = "Échec de la recherche : {why}"
+history = "Versions précédentes ({n})"
+region_na = "Région inconnue"
+android_na = "Android inconnu"
+size_na = "Taille inconnue"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Date inconnue"
+community = "L’index des versions est maintenu par la communauté. Les téléchargements sont limités aux domaines HTTPS de Xiaomi. Seuls les Recovery ZIP peuvent être transmis à l’installateur OTA."
+prepare = "Préparation du téléchargement"
+progress = "Téléchargement et vérification"
+stopping = "Arrêt du téléchargement…"
+downloading = "Téléchargement et vérification de la ROM…"
+completed = "Téléchargement terminé ; MD5 vérifié"
+stopped = "Téléchargement arrêté"
+failed = "Échec du téléchargement"
+stop = "Arrêter le téléchargement"
+install = "Installer la ROM vérifiée"
+
+
+[settings.timestamp_rollback]
+label = "Autoriser le retour en arrière de l’horodatage système"
+note = "Autorise les paquets OTA dont le post-timestamp ou le niveau de correctif de sécurité est inférieur à celui du système actuel. Ne contourne pas les contrôles de l’appareil, du format, de signature ni la protection matérielle anti-retour du bootloader. Les anciennes versions peuvent rester impossibles à installer. Désactivé par défaut."

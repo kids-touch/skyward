@@ -1513,3 +1513,35 @@ auto_patch = "Kurulumdan sonra otomatik yama"
 auto_patch_note = "Bir güncelleme yazıldıktan sonra, yeniden başlatmadan önce yeni slotun boot imajını kurulu root ile yamalar."
 none = "Kapalı"
 other_root = "Önce diğer root yöneticisinin önyükleme imajını geri yükleyin; ikisi birlikte kalamaz."
+
+
+
+[official_rom]
+title = "Resmî ROM"
+hint = "Cihaz kod adını girin, ör. shennong"
+choose = "Cihaz kod adını seçin"
+device_error = "Cihaz listesi kullanılamıyor: {why}. Kod adını doğrudan da girebilirsiniz."
+lookup = "Bu cihazın geçmiş sürümlerini bul"
+lookup_failed = "Arama başarısız: {why}"
+history = "Geçmiş sürümler ({n})"
+region_na = "Bölge bilgisi yok"
+android_na = "Android bilgisi yok"
+size_na = "Boyut bilgisi yok"
+recovery = "Recovery ZIP"
+fastboot = "Fastboot TGZ"
+date_na = "Tarih bilgisi yok"
+community = "Sürüm dizini topluluk tarafından yönetilir. İndirmeler Xiaomi HTTPS alan adlarıyla sınırlıdır. OTA yükleyicisine yalnızca Recovery ZIP aktarılabilir."
+prepare = "İndirme hazırlanıyor"
+progress = "İndirme ve doğrulama"
+stopping = "İndirme durduruluyor…"
+downloading = "ROM indiriliyor ve doğrulanıyor…"
+completed = "ROM indirme tamamlandı; MD5 doğrulandı"
+stopped = "İndirme durduruldu"
+failed = "İndirme başarısız"
+stop = "İndirmeyi durdur"
+install = "Doğrulanmış ROM’u yükle"
+
+
+[settings.timestamp_rollback]
+label = "Sistem zaman damgasının geri alınmasına izin ver"
+note = "Mevcut sistemden daha düşük post-timestamp veya güvenlik yaması düzeyine sahip OTA paketlerine izin verir. Cihaz, paket biçimi, imza veya önyükleyicinin donanımsal geri alma korumasını atlatmaz. Eski sürümler yine de yüklenemeyebilir. Varsayılan olarak kapalıdır."
