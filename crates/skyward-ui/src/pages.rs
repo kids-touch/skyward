@@ -19,7 +19,7 @@ use crate::texts;
 use crate::theme::Theme;
 use crate::icons::{self, Icon};
 use crate::widgets::{self, Caption, Detail, Fact, Outline, Row, Spec, SystemCard, SystemMark, Tone, Trail};
-use skyward_info::{DeviceInfo, VERSION};
+use skyward_info::{Charge, DeviceInfo, VERSION};
 use skyward_install::{Outcome, Place as FlashPlace, Reflash, Refusal, Stage};
 use skyward_net::download::Progress;
 use skyward_net::github::DownloadSource;
@@ -84,6 +84,20 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::BackupJob => backup_job(cx),
         Screen::Rescue => rescue(cx),
         Screen::Advanced => advanced(cx),
+        Screen::Browser => crate::browser::screen(cx),
+        Screen::BrowserAddress => crate::browser::address(cx),
+        Screen::AeraBrowser => crate::aera::browser(cx),
+        Screen::AeraAddress => crate::aera::address(cx),
+        Screen::Downloads => crate::downloads::manager(cx),
+        Screen::DownloadLink => crate::downloads::link(cx),
+        Screen::BrowserDownloads => crate::browser::downloads(cx),
+        Screen::BrowserForm => crate::browser::form(cx),
+        Screen::BrowserFull => crate::browser::full(cx),
+        Screen::BrowserTabs => crate::browser::tabs(cx),
+        Screen::BrowserQuick => crate::browser::quick(cx),
+        Screen::BrowserMenu => crate::browser::menu(cx),
+        Screen::BrowserHistory => crate::browser::marks(cx, true),
+        Screen::BrowserBookmarks => crate::browser::marks(cx, false),
         Screen::Files => files(cx),
         Screen::FileInfo => file_info(cx),
         Screen::Permissions => permissions(cx),
@@ -209,36 +223,48 @@ fn hits(rects: &[Rect], actions: &[Action]) -> Vec<Hit> {
     rects.iter().zip(actions).map(|(&rect, &action)| Hit { rect, action }).collect()
 }
 
-/// Four evenly spaced status values immediately below the device card.
-/// The whole summary is visible at once; it does not own a horizontal gesture.
+/// The compact five-part status card immediately below the device card.
+#[allow(clippy::too_many_arguments)]
 fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceInfo, data: &Data, lang: Lang) -> f32 {
     let m = &t.m;
     let x = m.margin;
     let w = m.w as f32 - m.margin * 2.0;
-    let h = m.dp(84.0);
-    let cell_w = w / 4.0;
+    let h = m.dp(76.0);
     c.fill_round_rect(x, top, w, h, m.card_radius, t.pal.card);
 
-    let slot = i.slot.map(|s| s.letter()).unwrap_or("—").to_string();
-    let data_value = fmt::data(lang, data).to_string();
-    let free = i.storage.free.map(fmt::bytes).unwrap_or_else(|| "—".into());
-    let battery = i.battery.as_ref().map(|b| format!("{}%", b.level)).unwrap_or_else(|| "—".into());
-    let labels = if lang == Lang::Hans {
-        ["当前槽位", "data 分区", "可用空间", "电池电量"]
-    } else {
-        ["Active slot", "Data partition", "Free space", "Battery"]
-    };
-    let values = [slot, data_value, free, battery];
-    let value_px = m.dp(16.0);
-    let label_px = m.dp(11.0);
-    for index in 0..4 {
-        let left = cell_w * index as f32;
-        let center = left + cell_w * 0.5;
-        c.text_vc(&f.heading, &values[index], x + center, top + h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(12.0)));
-        c.text_vc(&f.body, labels[index], x + center, top + h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(12.0)));
-        if index > 0 {
-            c.fill_round_rect(x + left, top + h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
+    let values = [
+        i.slot.map(|s| s.letter()).unwrap_or("—").to_string(),
+        fmt::data(lang, data).to_string(),
+        i.storage.free.map(fmt::bytes).unwrap_or_else(|| "—".into()),
+        i.battery.as_ref().map(|b| format!("{}%", b.level)).unwrap_or_else(|| "—".into()),
+    ];
+    let battery_label = i.battery.as_ref().map(|battery| {
+        if lang == Lang::Hans {
+            match battery.charge {
+                Charge::Charging => "充电中",
+                Charge::Discharging | Charge::NotCharging => "未充电",
+                Charge::Full => "已充满",
+                Charge::Unknown => "状态未知",
+            }
+        } else {
+            match battery.charge {
+                Charge::Charging => "Charging",
+                Charge::Discharging | Charge::NotCharging => "Not charging",
+                Charge::Full => "Full",
+                Charge::Unknown => "Unknown",
+            }
         }
+    }).unwrap_or(if lang == Lang::Hans { "状态未知" } else { "Unknown" });
+    let labels = if lang == Lang::Hans {
+        ["当前槽位", "data 分区", "可用空间", battery_label]
+    } else {
+        ["Active slot", "Data partition", "Free space", battery_label]
+    };
+    let cell_w = w / 4.0;
+    for column in 0..4 {
+        let cx = cell_w * (column as f32 + 0.5);
+        c.text_vc(&f.heading, &values[column], x + cx, top + h * 0.37, m.dp(14.0), t.pal.text, Some(cell_w - m.dp(8.0)));
+        c.text_vc(&f.body, labels[column], x + cx, top + h * 0.73, m.dp(11.0), t.pal.subtitle, Some(cell_w - m.dp(8.0)));
     }
     top + h
 }
@@ -328,6 +354,7 @@ pub fn home(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::MOUNT)).icon(SLATE, Icon::Mount),
         Row::new(l.pick(texts::page::DECRYPT)).icon(BLUE, Icon::Lock).trail(Trail::Value(fmt::data(l, &cx.state.data))),
         Row::new(if l == Lang::Hans { "数据救援" } else { "Data rescue" }).icon(ORANGE, Icon::Restore),
+        Row::new(l.pick(["浏览器", "瀏覽器", "Browser"])).icon(BLUE, Icon::Globe),
     ]);
     out.extend(hits(&tools.rows, &[
         Action::Open(Screen::Install),
@@ -336,6 +363,7 @@ pub fn home(cx: &Ctx) -> Frame {
         Action::Open(Screen::Mount),
         Action::Open(Screen::Decrypt),
         Action::Open(Screen::Rescue),
+        Action::Open(Screen::Browser),
     ]));
     y = tools.bottom + t.m.card_gap;
     let target = l.pick(REBOOT_TARGETS[cx.state.reboot].0);
@@ -354,11 +382,8 @@ pub fn home(cx: &Ctx) -> Frame {
     // However little it holds, the page scrolls far enough to fold its bar
     // away.
     let height = fitted(t, system.bottom).max(t.m.h + fold.span.ceil() as u32);
-    Frame {
-        back: false,
-        fold: Some(fold),
-        ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top)
-    }
+    let mut frame = Frame { back: false, fold: Some(fold), ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top) };
+    frame
 }
 
 /// Find and copy pictures, videos, documents and WeChat data out of /data.
