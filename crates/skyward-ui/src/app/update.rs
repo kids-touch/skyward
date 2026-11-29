@@ -85,6 +85,45 @@ impl App {
         self.wake(now);
         self.refresh();
     }
+    /// The XiaomiROM stable Recovery history arrived.
+    pub fn rom_history(&mut self, answer: Result<Vec<RomVersion>, String>) {
+        self.state.rom_history_loading = false;
+        match answer {
+            Ok(history) => { self.state.rom_history = history; self.state.rom_error = None; }
+            Err(why) => self.state.rom_error = Some(why),
+        }
+        self.refresh();
+    }
+
+    /// A history item has been resolved to a direct archive URL.
+    pub fn rom_resolved(&mut self, answer: Result<RomFile, String>) {
+        self.state.rom_resolving = false;
+        match answer {
+            Ok(file) => { self.state.rom_file = Some(file); self.state.rom_error = None; self.state.rom_progress = None; self.state.rom_path = None; }
+            Err(why) => { self.state.rom_file = None; self.state.rom_error = Some(why); }
+        }
+        self.refresh();
+    }
+
+    /// The Recovery ROM download advanced.
+    pub fn rom_download_progress(&mut self, progress: Progress) {
+        self.state.rom_downloading = true;
+        self.state.rom_progress = Some(progress);
+        self.refresh();
+    }
+
+    /// The Recovery ROM download ended. Only a validated archive path is retained.
+    pub fn rom_download_ended(&mut self, result: Result<(String, String), String>) {
+        self.state.rom_stopping = false;
+        self.state.rom_progress = None;
+        self.state.rom_downloading = false;
+        match result {
+            Ok((path, _sha256)) => { self.state.rom_path = Some(path); self.state.rom_error = None; }
+            Err(why) => { self.state.rom_path = None; self.state.rom_error = Some(why); }
+        }
+        self.refresh();
+    }
+
 }
 
 #[cfg(test)]

@@ -276,6 +276,26 @@ pub struct State {
     pub skyward_job: Option<SkywardJob>,
     /// How fast data went over the network joined in the last second.
     pub traffic: Traffic,
+    /// All stable Recovery ROM versions published for this device.
+    pub rom_history: Vec<RomVersion>,
+    /// The selected historical release.
+    pub rom_selected: Option<usize>,
+    /// The selected release resolved to a direct Xiaomi CDN archive.
+    pub rom_file: Option<RomFile>,
+    /// Whether the ROM catalogue is being fetched.
+    pub rom_history_loading: bool,
+    /// Whether a release detail page is being resolved.
+    pub rom_resolving: bool,
+    /// Progress of the Recovery ROM download.
+    pub rom_progress: Option<Progress>,
+    /// Whether the Recovery ROM transfer is active, including its initial HEAD request.
+    pub rom_downloading: bool,
+    /// The completed ROM archive path, offered for installation only after validation.
+    pub rom_path: Option<String>,
+    /// The last Recovery ROM operation error.
+    pub rom_error: Option<String>,
+    /// Whether the Recovery ROM download is being stopped.
+    pub rom_stopping: bool,
 }
 
 impl Default for State {
@@ -408,6 +428,16 @@ impl Default for State {
             skyward_source: DownloadSource::default(),
             skyward_job: None,
             traffic: Traffic::default(),
+            rom_history: Vec::new(),
+            rom_selected: None,
+            rom_file: None,
+            rom_history_loading: false,
+            rom_resolving: false,
+            rom_progress: None,
+            rom_downloading: false,
+            rom_path: None,
+            rom_error: None,
+            rom_stopping: false,
         }
     }
 }

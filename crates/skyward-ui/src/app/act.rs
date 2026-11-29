@@ -749,6 +749,62 @@ impl App {
                 self.state.adding.as_mut().expect("the protections open on the page that adds a network").choosing = false;
                 self.refresh();
             }
+            Action::CheckRomHistory => {
+                if !self.state.online() {
+                    self.open(Screen::Wlan);
+                    return self.arrive_at(Screen::Wlan);
+                }
+                if !self.state.rom_history_loading {
+                    self.state.rom_history_loading = true;
+                    self.state.rom_error = None;
+                    self.state.rom_history.clear();
+                    self.state.rom_selected = None;
+                    self.state.rom_file = None;
+                    self.refresh();
+                    return vec![Effect::RomHistory];
+                }
+            }
+            Action::ChooseRomVersion(index) => {
+                if let Some(release) = self.state.rom_history.get(index).cloned()
+                    && !self.state.rom_resolving
+                    && !self.state.rom_downloading
+                {
+                    self.state.rom_selected = Some(index);
+                    self.state.rom_resolving = true;
+                    self.state.rom_file = None;
+                    self.state.rom_path = None;
+                    self.state.rom_error = None;
+                    self.refresh();
+                    return vec![Effect::RomResolve(release)];
+                }
+            }
+            Action::DownloadRom => {
+                if !self.state.online() {
+                    self.open(Screen::Wlan);
+                    return self.arrive_at(Screen::Wlan);
+                }
+                if let Some(file) = self.state.rom_file.clone() {
+                    if !self.state.rom_downloading && self.state.rom_path.is_none() {
+                        self.state.rom_downloading = true;
+                        self.state.rom_error = None;
+                        self.state.rom_stopping = false;
+                        self.refresh();
+                        return vec![Effect::RomDownload(file)];
+                    }
+                }
+            }
+            Action::StopRomDownload => {
+                if self.state.rom_downloading && !self.state.rom_stopping {
+                    self.state.rom_stopping = true;
+                    self.refresh();
+                    return vec![Effect::RomStop];
+                }
+            }
+            Action::InstallRom => {
+                if let Some(path) = self.state.rom_path.clone() {
+                    return vec![Effect::InstallRomPath(path)];
+                }
+            }
             // Asking takes a network, which the WLAN page joins.
             Action::CheckUpdate => {
                 if !self.state.online() {
