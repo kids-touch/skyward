@@ -8,7 +8,12 @@
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-pub const MIUIER_DEVICE_URL: &str = "https://raw.githubusercontent.com/HegeKen/miroms/master/api/v3/devices/";
+/// Preferred Cloudflare Pages API; GitHub Raw may reset connections on some networks.
+pub const MIUIER_API_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
+/// GitHub-backed CDN fallback.
+pub const MIUIER_CDN_DEVICE_URL: &str = "https://cdn.jsdelivr.net/gh/HegeKen/miroms@master/api/v3/devices/";
+/// Direct GitHub Raw is retained as the final fallback.
+pub const MIUIER_RAW_DEVICE_URL: &str = "https://raw.githubusercontent.com/HegeKen/miroms/master/api/v3/devices/";
 pub const MIUIVER_SEARCH_URL: &str = "https://miuiver.com/wp-json/wp/v2/posts?search=";
 pub const MIUIVER_REST_ROUTE_URL: &str = "https://miuiver.com/?rest_route=/wp/v2/posts&search=";
 
@@ -138,15 +143,37 @@ pub fn merge_sources(sources: impl IntoIterator<Item = Vec<RecoveryRom>>) -> Vec
     merged
 }
 
-/// Fetch the MIUIER V3 document from the project's public GitHub data mirror.
-/// The mirror is the documented raw-data endpoint and avoids depending on the
-/// API hostname, which may reject direct client requests with HTTP 403.
+/// Fetch the MIUIER V3 device document. Try the project's API host first,
+/// then a CDN mirror, and finally GitHub Raw. A failure of one host does not
+/// prevent trying the remaining hosts.
 pub fn fetch_miuier(agent: &ureq::Agent, codename: &str) -> Result<Vec<RecoveryRom>> {
     validate_codename(codename)?;
-    let url = format!("{}{codename}.json", MIUIER_DEVICE_URL);
-    let body = agent.get(&url).call().with_context(|| format!("request MIUIER mirror {url}"))?
-        .body_mut().read_to_string().context("read MIUIER mirror response")?;
-    parse_miuier(codename, &body)
+
+    let urls = [
+        format!("{MIUIER_API_DEVICE_URL}{codename}.json"),
+        format!("{MIUIER_CDN_DEVICE_URL}{codename}.json"),
+        format!("{MIUIER_RAW_DEVICE_URL}{codename}.json"),
+    ];
+    let mut errors = Vec::new();
+
+    for url in urls {
+        let result = (|| -> Result<String> {
+            let mut response = agent.get(&url).call()
+                .with_context(|| format!("request {url}"))?;
+            response.body_mut().read_to_string()
+                .with_context(|| format!("read response from {url}"))
+        })();
+
+        match result {
+            Ok(body) => match parse_miuier(codename, &body) {
+                Ok(rows) => return Ok(rows),
+                Err(error) => errors.push(format!("{url}: invalid response: {error:#}")),
+            },
+            Err(error) => errors.push(format!("{url}: {error:#}")),
+        }
+    }
+
+    bail!("all MIUIER endpoints failed: {}", errors.join(" | "))
 }
 
 /// Fetch matching MIUIVER posts. Some hosts/WAFs reject the pretty `/wp-json/`
