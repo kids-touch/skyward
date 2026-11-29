@@ -360,7 +360,6 @@ pub fn home(cx: &Ctx) -> Frame {
         ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top)
     }
 }
-}
 
 /// Find and copy pictures, videos, documents and WeChat data out of /data.
 pub fn rescue(cx: &Ctx) -> Frame {
