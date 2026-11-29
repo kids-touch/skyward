@@ -1,0 +1,300 @@
+//! Recovery-ROM catalogue adapters for MIUIER and MIUIVER.
+//!
+//! This module deliberately treats the two sites as independent sources:
+//! one failing does not invalidate results from the other. Only complete
+//! Recovery ZIPs are admitted; Fastboot archives and incremental OTA files
+//! are rejected before they can reach a caller.
+
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
+
+pub const MIUIER_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
+pub const MIUIVER_SEARCH_URL: &str = "https://miuiver.com/wp-json/wp/v2/posts?search=";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RomSource {
+    Miuier,
+    Miuiver,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoveryRom {
+    pub codename: String,
+    pub model: String,
+    pub version: String,
+    pub android: Option<String>,
+    pub region: Option<String>,
+    pub release_date: Option<String>,
+    pub filename: String,
+    /// Direct HTTPS URL. MIUIER's filename/build pair is resolved using
+    /// Xiaomi's public CDN path convention; MIUIVER supplies its own link.
+    pub url: Option<String>,
+    pub source: RomSource,
+}
+
+impl RecoveryRom {
+    fn key(&self) -> String {
+        format!("{}|{}|{}", self.codename.to_ascii_lowercase(), self.version.to_ascii_lowercase(), self.region.as_deref().unwrap_or("").to_ascii_lowercase())
+    }
+}
+
+/// Parse the documented MIUIER V3 device document. `recovery` is the only
+/// package field consumed; `fastboot` is intentionally ignored.
+pub fn parse_miuier(codename: &str, document: &str) -> Result<Vec<RecoveryRom>> {
+    let root: Value = serde_json::from_str(document).context("MIUIER device JSON is invalid")?;
+    let mut found = Vec::new();
+    let branches = root.get("branches").and_then(Value::as_array).context("MIUIER response has no branches array")?;
+    let model = root.get("name").and_then(|n| n.get("zh")).and_then(Value::as_str)
+        .or_else(|| root.get("name").and_then(|n| n.get("en")).and_then(Value::as_str))
+        .unwrap_or(codename).to_owned();
+    for branch in branches {
+        let region = branch.get("region").and_then(Value::as_str).map(str::to_owned);
+        let Some(roms) = branch.get("roms").and_then(Value::as_array) else { continue };
+        for rom in roms {
+            let Some(filename) = rom.get("recovery").and_then(Value::as_str).filter(|s| is_recovery_zip(s)) else { continue };
+            let version = rom.get("miui").and_then(Value::as_str)
+                .or_else(|| rom.get("version").and_then(Value::as_str)).unwrap_or("");
+            if version.is_empty() { continue; }
+            let url = ["recovery_url", "download_url", "url"].iter()
+                .find_map(|key| rom.get(*key).and_then(Value::as_str))
+                .filter(|url| url.starts_with("https://"))
+                .map(str::to_owned)
+                // MIUIER publishes the exact official Recovery filename and
+                // ROM build. Xiaomi's public CDN convention is
+                // https://bigota.d.miui.com/<build>/<filename>.
+                .or_else(|| Some(format!("https://bigota.d.miui.com/{version}/{filename}")));
+            found.push(RecoveryRom {
+                codename: codename.to_owned(), model: model.clone(),
+                version: version.to_owned(),
+                android: rom.get("android").and_then(Value::as_str).map(str::to_owned),
+                region: region.clone(),
+                release_date: rom.get("release").and_then(Value::as_str).map(str::to_owned),
+                filename: filename.to_owned(), url, source: RomSource::Miuier,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Parse a WordPress REST response from MIUIVER's phone-firmware posts.
+/// Posts are accepted only when the codename occurs as a whole token and a
+/// direct ZIP anchor is explicitly labelled as Recovery/card-flash. This
+/// avoids mistaking a line-flash or incremental OTA link for a Recovery ROM.
+pub fn parse_miuiver(codename: &str, document: &str) -> Result<Vec<RecoveryRom>> {
+    let root: Value = serde_json::from_str(document).context("MIUIVER WordPress response is invalid")?;
+    let posts = root.as_array().context("MIUIVER response is not a post array")?;
+    let mut found = Vec::new();
+    for post in posts {
+        let title = post.get("title").and_then(|v| v.get("rendered")).and_then(Value::as_str).unwrap_or("");
+        let content = post.get("content").and_then(|v| v.get("rendered")).and_then(Value::as_str).unwrap_or("");
+        let slug = post.get("slug").and_then(Value::as_str).unwrap_or("");
+        let joined = format!("{title} {slug} {content}");
+        if !contains_token(&joined, codename) { continue; }
+        let model = strip_tags(title).trim().to_owned();
+        let page_url = post.get("link").and_then(Value::as_str).unwrap_or("");
+        for (href, label, context) in html_anchors(content) {
+            let marker = format!("{} {}", label, context).to_ascii_lowercase();
+            if !href.to_ascii_lowercase().ends_with(".zip") || !is_recovery_zip(&href) { continue; }
+            let recovery_label = marker.contains("recovery") || marker.contains("卡刷") || marker.contains("完整包") || marker.contains("完整刷机包");
+            let excluded = marker.contains("fastboot") || marker.contains("线刷") || marker.contains("增量") || marker.contains("ota增量") || marker.contains("incremental");
+            if !recovery_label || excluded { continue; }
+            let version = find_version(&format!("{label} {context} {model}"));
+            let Some(version) = version else { continue };
+            found.push(RecoveryRom {
+                codename: codename.to_owned(), model: if model.is_empty() { codename.to_owned() } else { model.clone() },
+                version, android: None, region: None, release_date: None,
+                filename: href.split(['?', '#']).next().unwrap_or(&href).rsplit('/').next().unwrap_or("recovery.zip").to_owned(),
+                url: href.starts_with("https://").then_some(href), source: RomSource::Miuiver,
+            });
+        }
+        // A post page is retained as a source hint only; it is never treated
+        // as a package URL.
+        let _ = page_url;
+    }
+    Ok(found)
+}
+
+/// Merge independent source results. The first source wins a duplicate,
+/// while a second source may fill a missing direct URL.
+pub fn merge_sources(sources: impl IntoIterator<Item = Vec<RecoveryRom>>) -> Vec<RecoveryRom> {
+    let mut merged: Vec<RecoveryRom> = Vec::new();
+    for rows in sources {
+        for row in rows {
+            if !is_recovery_zip(&row.filename) { continue; }
+            // MIUIVER posts do not always expose a region. Treat an unknown
+            // region as compatible with a known one so the same build is not
+            // shown twice merely because one source omits that field.
+            let duplicate = merged.iter_mut().find(|existing| {
+                existing.codename.eq_ignore_ascii_case(&row.codename)
+                    && existing.version.eq_ignore_ascii_case(&row.version)
+                    && (existing.region.is_none() || row.region.is_none() || existing.region == row.region)
+            });
+            if let Some(existing) = duplicate {
+                if existing.url.is_none() { existing.url = row.url; }
+                if existing.region.is_none() { existing.region = row.region; }
+                if existing.release_date.is_none() { existing.release_date = row.release_date; }
+                if existing.android.is_none() { existing.android = row.android; }
+            } else {
+                merged.push(row);
+            }
+        }
+    }
+    merged.sort_by(|a, b| b.release_date.cmp(&a.release_date).then_with(|| b.version.cmp(&a.version)));
+    merged
+}
+
+/// Fetch the MIUIER V3 document through Skyward's DNS-aware HTTP agent.
+pub fn fetch_miuier(agent: &ureq::Agent, codename: &str) -> Result<Vec<RecoveryRom>> {
+    validate_codename(codename)?;
+    let url = format!("{}{codename}.json", MIUIER_DEVICE_URL);
+    let body = agent.get(&url).call().with_context(|| format!("request {url}"))?
+        .body_mut().read_to_string().context("read MIUIER response")?;
+    parse_miuier(codename, &body)
+}
+
+/// Fetch matching MIUIVER posts using its WordPress REST search endpoint.
+pub fn fetch_miuiver(agent: &ureq::Agent, codename: &str) -> Result<Vec<RecoveryRom>> {
+    validate_codename(codename)?;
+    let url = format!("{}{codename}&per_page=100", MIUIVER_SEARCH_URL);
+    let body = agent.get(&url).call().with_context(|| format!("request {url}"))?
+        .body_mut().read_to_string().context("read MIUIVER response")?;
+    parse_miuiver(codename, &body)
+}
+
+pub fn fetch_catalog(agent: &ureq::Agent, codename: &str) -> (Vec<RecoveryRom>, Vec<String>) {
+    let mut all = Vec::new();
+    let mut errors = Vec::new();
+    match fetch_miuier(agent, codename) { Ok(rows) => all.push(rows), Err(e) => errors.push(format!("MIUIER: {e:#}")) }
+    match fetch_miuiver(agent, codename) { Ok(rows) => all.push(rows), Err(e) => errors.push(format!("MIUIVER: {e:#}")) }
+    (merge_sources(all), errors)
+}
+
+pub fn is_recovery_zip(filename: &str) -> bool {
+    let path = filename.split(['?', '#']).next().unwrap_or(filename);
+    let lower = path.to_ascii_lowercase();
+    lower.ends_with(".zip")
+        && !lower.ends_with(".ota.zip")
+        && !lower.contains("incremental")
+        && !lower.contains("fastboot")
+        && !lower.ends_with(".tgz")
+        && !lower.ends_with(".tar.gz")
+}
+
+fn validate_codename(codename: &str) -> Result<()> {
+    if codename.is_empty() || !codename.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+        bail!("invalid device codename");
+    }
+    Ok(())
+}
+
+fn contains_token(haystack: &str, needle: &str) -> bool {
+    let h = haystack.to_ascii_lowercase();
+    let n = needle.to_ascii_lowercase();
+    h.match_indices(&n).any(|(at, _)| {
+        let before = h[..at].chars().next_back().is_none_or(|c| !c.is_ascii_alphanumeric());
+        let after = h[at + n.len()..].chars().next().is_none_or(|c| !c.is_ascii_alphanumeric());
+        before && after
+    })
+}
+
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in s.chars() {
+        match c { '<' => inside = true, '>' => inside = false, _ if !inside => out.push(c), _ => {} }
+    }
+    out.replace("&amp;", "&").replace("&#8211;", "–").replace("&#8212;", "—").replace("&nbsp;", " ")
+}
+
+fn html_anchors(html: &str) -> Vec<(String, String, String)> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut cursor = 0;
+    while let Some(rel) = lower[cursor..].find("<a ") {
+        let start = cursor + rel;
+        let Some(end_tag_rel) = lower[start..].find('>') else { break };
+        let end_tag = start + end_tag_rel;
+        let Some(close_rel) = lower[end_tag..].find("</a>") else { break };
+        let close = end_tag + close_rel;
+        let tag = &html[start..=end_tag];
+        let tag_lower = tag.to_ascii_lowercase();
+        let href = tag_lower.find("href=").and_then(|at| {
+            let tail = &tag[at + 5..];
+            let quote = tail.chars().next()?;
+            if quote == '\'' || quote == '"' { Some(tail[1..].split(quote).next()?.to_owned()) }
+            else { Some(tail.split_whitespace().next()?.trim_end_matches('>').to_owned()) }
+        });
+        if let Some(href) = href {
+            let label = strip_tags(&html[end_tag + 1..close]);
+            let mut from = start.saturating_sub(180);
+            let mut to = (close + 220).min(html.len());
+            while from > 0 && !html.is_char_boundary(from) { from -= 1; }
+            while to < html.len() && !html.is_char_boundary(to) { to += 1; }
+            let context = strip_tags(&html[from..to]);
+            out.push((href, label, context));
+        }
+        cursor = close + 4;
+    }
+    out
+}
+
+fn find_version(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    for start in 0..bytes.len() {
+        if bytes[start] != b'V' && bytes[start] != b'v' && !(start + 2 <= bytes.len() && bytes[start..].starts_with(b"OS")) { continue; }
+        let tail = &s[start..];
+        let end = tail.find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' )).unwrap_or(tail.len());
+        let candidate = &tail[..end];
+        if candidate.matches('.').count() >= 3 && candidate.len() >= 8 { return Some(candidate.to_owned()); }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn miuier_only_emits_recovery_and_ignores_fastboot() {
+        let json = r#"{"name":{"zh":"小米 14 Pro"},"branches":[{"region":"cn","name":{"zh":"中国稳定版"},"roms":[{"miui":"OS2.0.1.0.VNBCNXM","android":"15.0","release":"2025-01-01","recovery":"miui_shennong_OS2.0.1.0.VNBCNXM_1234567890_15.0.zip","fastboot":"shennong_images_OS2.0.1.0.VNBCNXM.tgz"}]}]}"#;
+        let rows = parse_miuier("shennong", json).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].filename.ends_with(".zip"));
+        assert_eq!(rows[0].url.as_deref(), Some("https://bigota.d.miui.com/OS2.0.1.0.VNBCNXM/miui_shennong_OS2.0.1.0.VNBCNXM_1234567890_15.0.zip"));
+    }
+
+    #[test]
+    fn sources_deduplicate_when_one_does_not_publish_a_region() {
+        let base = RecoveryRom {
+            codename: "shennong".into(), model: "Xiaomi 14 Pro".into(),
+            version: "OS3.0.1.0.WMBCNXM".into(), android: None,
+            region: Some("cn".into()), release_date: Some("2026-01-01".into()),
+            filename: "miui_shennong_OS3.0.1.0.WMBCNXM_0123456789_16.0.zip".into(),
+            url: Some("https://bigota.d.miui.com/OS3.0.1.0.WMBCNXM/rom.zip".into()),
+            source: RomSource::Miuier,
+        };
+        let mut second = base.clone();
+        second.region = None;
+        second.url = None;
+        second.source = RomSource::Miuiver;
+        let rows = merge_sources([vec![base], vec![second]]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].region.as_deref(), Some("cn"));
+        assert!(rows[0].url.is_some());
+    }
+
+    #[test]
+    fn fastboot_and_incremental_names_are_rejected() {
+        assert!(!is_recovery_zip("shennong_images_OS3.tgz"));
+        assert!(!is_recovery_zip("miui_shennong_incremental.zip"));
+        assert!(is_recovery_zip("miui_shennong_OS3.0.1.0.zip"));
+    }
+
+    #[test]
+    fn miuiver_requires_recovery_label_and_device_match() {
+        let json = r#"[{"title":{"rendered":"Xiaomi 14 Pro shennong OS3.0.1.0"},"content":{"rendered":"<p>Recovery 卡刷包</p><a href=\"https://cdn.example/recovery.zip\">OS3.0.1.0 Recovery ZIP</a><p>Fastboot 线刷包</p><a href=\"https://cdn.example/fastboot.zip\">OS3.0.1.0</a>"},"link":"https://miuiver.com/example"}]"#;
+        let rows = parse_miuiver("shennong", json).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].url.as_deref(), Some("https://cdn.example/recovery.zip"));
+    }
+}

@@ -1,0 +1,18 @@
+Online Recovery ROM update integration — changed files
+
+crates/skyward-net/src/lib.rs
+crates/skyward-net/src/rom_catalog.rs
+crates/skyward-net/src/download.rs
+crates/skyward-ui/src/app/mod.rs
+crates/skyward-ui/src/app/state.rs
+crates/skyward-ui/src/app/nav.rs
+crates/skyward-ui/src/app/act.rs
+crates/skyward-ui/src/app/online_rom.rs (new)
+crates/skyward-ui/src/pages.rs
+crates/skyward/src/main.rs
+crates/skyward/src/roms.rs (new)
+crates/skyward/src/ui.rs
+ONLINE_ROM_UPDATE_BACKEND.md
+ONLINE_ROM_UPDATE_FILES.txt
+
+Build note: cargo/rustc are not installed in the editing environment; run the project's Android build workflow to perform compilation and device-level verification.
