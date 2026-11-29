@@ -18,6 +18,10 @@ const CHUNK: usize = 1 << 20;
 pub enum Sum {
     Md5(String),
     Sha256(String),
+    /// No publisher digest is available. The transfer is still resumed and
+    /// length-checked; callers must calculate and record a local SHA-256 and
+    /// require the installer's independent signature verification.
+    LocalSha256,
 }
 
 /// Where a package is downloaded to until it is whole and checked.
@@ -110,19 +114,30 @@ fn hash_of<D: Digest>(file: &mut File, total: u64, stop: &AtomicBool, progress: 
     }
 }
 
+
+/// Ask the download host for the exact object length before reserving storage.
+pub fn length(agent: &ureq::Agent, url: &str) -> Result<u64> {
+    let response = agent.head(url).call().context("ask the server about the package")?;
+    match response.status().as_u16() {
+        200 => content_length(response.headers()).context("the server does not say how long the package is"),
+        status => bail!(Refused(status)),
+    }
+}
+
 /// Download `url` to `path`, carrying on from what an earlier download
 /// left, and give it its name once it has the digest `sum`. A part as long
 /// as the package is only checked; a server that will not send from the
 /// middle sends it all again.
 pub fn fetch(agent: &ureq::Agent, url: &str, path: &Path, sum: &Sum, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
     match sum {
-        Sum::Md5(hex) => fetch_as::<Md5>(agent, url, path, hex, stop, progress),
-        Sum::Sha256(hex) => fetch_as::<Sha256>(agent, url, path, hex, stop, progress),
+        Sum::Md5(hex) => fetch_as::<Md5>(agent, url, path, Some(hex), stop, progress),
+        Sum::Sha256(hex) => fetch_as::<Sha256>(agent, url, path, Some(hex), stop, progress),
+        Sum::LocalSha256 => fetch_as::<Sha256>(agent, url, path, None, stop, progress),
     }
 }
 
 /// [`fetch`], with the digest by `D` in hex.
-fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, sum: &str, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
+fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, expected: Option<&str>, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
     let part = partial(path);
     let dir = path.parent().context("a package's path is in a folder")?;
     fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
@@ -180,11 +195,13 @@ fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, sum: &str, s
         }
         file.sync_all().with_context(|| format!("write {} through", part.display()))?;
     }
-    if hex::encode(hash.finalize()) != sum.to_lowercase() {
+    if expected.is_some_and(|sum| hex::encode(hash.finalize()) != sum.to_lowercase()) {
         drop(file);
         fs::remove_file(&part).with_context(|| format!("delete {}", part.display()))?;
         bail!(Damaged);
     }
+    // Even without a publisher checksum, never publish a partial file under
+    // its final name. The caller records a local SHA-256 after this rename.
     fs::rename(&part, path).with_context(|| format!("name {} {}", part.display(), path.display()))
 }
 
