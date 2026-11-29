@@ -384,7 +384,7 @@ mod tests {
         let (f, i) = (fonts(), info());
         let mut app = App::new(Screen::Settings, W, H, PPD);
         app.frame(&f, &i);
-        let lift = flick(&mut app, &f, 1000, 80.0);
+        let lift = flick(&mut app, &f, 1000, 120.0);
         let mut furthest: f32 = 0.0;
         for ms in (8..2000).step_by(8) {
             app.tick(lift + ms);
