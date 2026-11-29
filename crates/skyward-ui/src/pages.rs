@@ -19,7 +19,7 @@ use crate::texts;
 use crate::theme::Theme;
 use crate::icons::{self, Icon};
 use crate::widgets::{self, Caption, Detail, Fact, Outline, Row, Spec, SystemCard, SystemMark, Tone, Trail};
-use skyward_info::{Charge, DeviceInfo, VERSION};
+use skyward_info::{DeviceInfo, VERSION};
 use skyward_install::{Outcome, Place as FlashPlace, Reflash, Refusal, Stage};
 use skyward_net::download::Progress;
 use skyward_net::github::DownloadSource;
@@ -354,8 +354,12 @@ pub fn home(cx: &Ctx) -> Frame {
     // However little it holds, the page scrolls far enough to fold its bar
     // away.
     let height = fitted(t, system.bottom).max(t.m.h + fold.span.ceil() as u32);
-    let mut frame = Frame { back: false, fold: Some(fold), ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top) };
-    frame
+    Frame {
+        back: false,
+        fold: Some(fold),
+        ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top)
+    }
+}
 }
 
 /// Find and copy pictures, videos, documents and WeChat data out of /data.
