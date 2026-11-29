@@ -145,13 +145,27 @@ fn official_download(html: &str, method: Method) -> Result<(String, String)> {
 }
 
 fn version_from_name(name: &str) -> String {
-    let upper = name.to_ascii_uppercase();
+    // Strip the package extension before extracting the ROM version.
+    let stem = name
+        .rsplit_once('.')
+        .map(|(stem, extension)| {
+            if extension.eq_ignore_ascii_case("zip") || extension.eq_ignore_ascii_case("tgz") {
+                stem
+            } else {
+                name
+            }
+        })
+        .unwrap_or(name);
+
+    let upper = stem.to_ascii_uppercase();
     if let Some(at) = upper.find("OS") {
-        let tail = &name[at..];
-        let end = tail.find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_')).unwrap_or(tail.len());
+        let tail = &stem[at..];
+        let end = tail
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '_'))
+            .unwrap_or(tail.len());
         return tail[..end].to_string();
     }
-    name.to_string()
+    stem.to_string()
 }
 
 fn page_region(html: &str) -> Option<String> {
@@ -202,6 +216,7 @@ mod tests {
         assert_eq!(found.len(), 3);
         assert_eq!(found[0].1, "Download");
         assert_eq!(version_from_name("miui_SHENNONG_OS3.0.1.0.WNBCNXM.zip"), "OS3.0.1.0.WNBCNXM");
+        assert_eq!(version_from_name("shennong_images_OS3.0.1.0.WNBCNXM.tgz"), "OS3.0.1.0.WNBCNXM");
         assert!(official_download(html, Method::Recovery).unwrap().0.ends_with(".zip"));
         assert!(official_download(html, Method::Fastboot).unwrap().0.ends_with(".tgz"));
     }
