@@ -3165,7 +3165,7 @@ pub fn official_rom(cx: &Ctx) -> Frame {
     let top = t.m.content_top;
     let mut y = widgets::section_first(&mut c, t, f, top, "当前设备");
     let device = format!("{} · {}", i.model, i.codename);
-    y = widgets::list(&mut c, t, f, y, &[Row::new(device)]).bottom + t.m.card_gap;
+    y = widgets::list(&mut c, t, f, y, &[Row::new(&device)]).bottom + t.m.card_gap;
     if !has_history {
         let lookup = widgets::list(&mut c, t, f, y, &[Row::new("自动检测并查询此设备 ROM").trail(Trail::Arrow)]);
         out.extend(hits(&lookup.rows, &[Action::LookupDetectedRoms]));
