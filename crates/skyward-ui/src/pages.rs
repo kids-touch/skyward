@@ -84,20 +84,6 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::BackupJob => backup_job(cx),
         Screen::Rescue => rescue(cx),
         Screen::Advanced => advanced(cx),
-        Screen::Browser => crate::browser::screen(cx),
-        Screen::BrowserAddress => crate::browser::address(cx),
-        Screen::AeraBrowser => crate::aera::browser(cx),
-        Screen::AeraAddress => crate::aera::address(cx),
-        Screen::Downloads => crate::downloads::manager(cx),
-        Screen::DownloadLink => crate::downloads::link(cx),
-        Screen::BrowserDownloads => crate::browser::downloads(cx),
-        Screen::BrowserForm => crate::browser::form(cx),
-        Screen::BrowserFull => crate::browser::full(cx),
-        Screen::BrowserTabs => crate::browser::tabs(cx),
-        Screen::BrowserQuick => crate::browser::quick(cx),
-        Screen::BrowserMenu => crate::browser::menu(cx),
-        Screen::BrowserHistory => crate::browser::marks(cx, true),
-        Screen::BrowserBookmarks => crate::browser::marks(cx, false),
         Screen::Files => files(cx),
         Screen::FileInfo => file_info(cx),
         Screen::Permissions => permissions(cx),
@@ -354,7 +340,6 @@ pub fn home(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::MOUNT)).icon(SLATE, Icon::Mount),
         Row::new(l.pick(texts::page::DECRYPT)).icon(BLUE, Icon::Lock).trail(Trail::Value(fmt::data(l, &cx.state.data))),
         Row::new(if l == Lang::Hans { "数据救援" } else { "Data rescue" }).icon(ORANGE, Icon::Restore),
-        Row::new(l.pick(["浏览器", "瀏覽器", "Browser"])).icon(BLUE, Icon::Globe),
     ]);
     out.extend(hits(&tools.rows, &[
         Action::Open(Screen::Install),
@@ -363,7 +348,6 @@ pub fn home(cx: &Ctx) -> Frame {
         Action::Open(Screen::Mount),
         Action::Open(Screen::Decrypt),
         Action::Open(Screen::Rescue),
-        Action::Open(Screen::Browser),
     ]));
     y = tools.bottom + t.m.card_gap;
     let target = l.pick(REBOOT_TARGETS[cx.state.reboot].0);
