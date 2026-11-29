@@ -83,7 +83,9 @@ impl Worker {
                         if let Some(part) = cleanup_part { let _ = fs::remove_file(part); }
                         Err(anyhow::Error::new(skyward_net::Stopped))
                     } else {
-                        if result.is_err() { if let Some(part) = cleanup_part { let _ = fs::remove_file(part); } }
+                        if result.is_err() && let Some(part) = cleanup_part {
+    let _ = fs::remove_file(part);
+}
                         result
                     };
                     teller.tell(Event::Downloaded(result));
