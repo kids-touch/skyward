@@ -48,8 +48,16 @@ const SOCKET_WAIT: Duration = Duration::from_secs(10);
 /// How long the supplicant gets to end once asked to.
 const END_WAIT: Duration = Duration::from_secs(3);
 
-/// How long the driver is given to stop the chip before it is unloaded.
-const PUT_AWAY_WAIT: Duration = Duration::from_millis(300);
+/// How long to wait between attempts to unload a driver which is still busy.
+const PUT_AWAY_WAIT: Duration = Duration::from_millis(500);
+
+/// A Qualcomm WLAN interface can exist before its VDEV is ready to open.
+/// Retry EBUSY while the driver's asynchronous teardown/startup settles.
+const INTERFACE_OPEN_WAIT: Duration = Duration::from_secs(8);
+const INTERFACE_OPEN_RETRY: Duration = Duration::from_millis(400);
+
+/// Let CNSS/QMI finish shutting down after the WLAN module has gone.
+const DRIVER_SETTLE_WAIT: Duration = Duration::from_millis(1200);
 
 /// How often a network joined is read for its signal.
 const POLL: Duration = Duration::from_secs(5);
@@ -681,7 +689,46 @@ fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
             thread::sleep(Duration::from_millis(100));
         }
     }
-    iface::set_up(&cfg.interface, true)
+    bring_interface_up(&cfg.interface)
+}
+
+/// Open the netdev only once the Qualcomm driver's VDEV transition is ready.
+/// On some boots hdd_open briefly returns EBUSY while the previous PSOC/VDEV
+/// shutdown is finishing; a bounded retry avoids turning that transient race
+/// into a permanent Wi-Fi failure. Other errors are returned immediately.
+fn bring_interface_up(interface: &str) -> Result<()> {
+    let until = Instant::now() + INTERFACE_OPEN_WAIT;
+    let mut attempts = 0u32;
+    loop {
+        match iface::set_up(interface, true) {
+            Ok(()) => {
+                if attempts > 0 {
+                    let _ = skyward_sys::kmsg(&format!(
+                        "{interface} came up after {attempts} EBUSY retries"
+                    ));
+                }
+                return Ok(());
+            }
+            Err(e) if is_errno(&e, libc::EBUSY) && Instant::now() < until => {
+                attempts += 1;
+                let _ = skyward_sys::kmsg(&format!(
+                    "{interface} is busy while WLAN initializes; retry {attempts}"
+                ));
+                thread::sleep(INTERFACE_OPEN_RETRY);
+            }
+            Err(e) => return Err(e).with_context(|| {
+                format!("bring {interface} up after {attempts} readiness retries")
+            }),
+        }
+    }
+}
+
+fn is_errno(error: &anyhow::Error, errno: i32) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.raw_os_error() == Some(errno))
+    })
 }
 
 /// Set the chip's switch back and unload its driver, so the system's own
@@ -695,6 +742,7 @@ fn put_away(cfg: &Config) {
     if !cfg.release.is_empty() {
         thread::sleep(PUT_AWAY_WAIT);
     }
+    let driver = cfg.modules.last().map(|name| name.replace('-', "_"));
     let mut why = None;
     for attempt in 0..3 {
         match skyward_modules::unload(&cfg.modules) {
@@ -702,19 +750,40 @@ fn put_away(cfg: &Config) {
                 if !gone.is_empty() {
                     let _ = skyward_sys::kmsg(&format!("{} left the kernel", gone.join(", ")));
                 }
-                return;
+                why = None;
+                break;
             }
             Err(e) => {
                 why = Some(format!("{e:#}"));
-                if attempt < 2 {
-                    thread::sleep(PUT_AWAY_WAIT);
+                // rfkill is a shared kernel facility and may legitimately
+                // remain referenced by another subsystem (for example BT).
+                // Once the actual WLAN driver is gone, retrying rfkill cannot
+                // help and only delays the next radio start.
+                let driver_still_loaded = driver.as_ref().is_some_and(|name| {
+                    Path::new("/sys/module").join(name).exists()
+                });
+                if !driver_still_loaded || attempt == 2 {
+                    break;
                 }
+                thread::sleep(PUT_AWAY_WAIT);
             }
         }
     }
     if let Some(why) = why {
-        let _ = skyward_sys::kmsg(&format!("the WLAN driver stays in the kernel: {why}"));
+        let driver_still_loaded = driver.as_ref().is_some_and(|name| {
+            Path::new("/sys/module").join(name).exists()
+        });
+        if driver_still_loaded {
+            let _ = skyward_sys::kmsg(&format!("the WLAN driver stays in the kernel: {why}"));
+        } else {
+            let _ = skyward_sys::kmsg(&format!(
+                "WLAN driver unloaded; leaving a shared module loaded: {why}"
+            ));
+        }
     }
+    // qca_cld3_kiwi_v2 removal triggers asynchronous CNSS/QMI and PSOC
+    // shutdown. Do not immediately race that teardown with the next insmod.
+    thread::sleep(DRIVER_SETTLE_WAIT);
 }
 
 /// Put a file the driver asks for where the firmware loader looks. One the
