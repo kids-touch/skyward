@@ -93,14 +93,6 @@ impl App {
                     self.drag = Drag::Modal { action };
                     return fx;
                 }
-                // The home status card owns horizontal gestures, while a
-                // vertical gesture still scrolls the whole page as usual.
-                if self.screen() == Screen::Home
-                    && self.frame.as_ref().and_then(|fr| fr.horizontal_scroll).is_some_and(|r| r.contains(x, y + scroll))
-                {
-                    self.drag = Drag::StatusSwipe { start_x: x, start_y: y, start_offset: self.state.home_status_offset, changed: false };
-                    return fx;
-                }
                 // The first page has nothing to go back to: its edges are
                 // like the rest of it.
                 let at_edge = side.filter(|_| self.stack.len() > 1);
@@ -238,22 +230,6 @@ impl App {
                     self.drag_by(last - y);
                     self.drag = Drag::Scroll { last: y };
                 }
-                Drag::StatusSwipe { start_x, start_y, start_offset, changed } => {
-                    let (dx, dy) = (x - start_x, y - start_y);
-                    if !changed && dy.abs() > slop && dy.abs() > dx.abs() {
-                        self.drag_by(start_y - y);
-                        self.drag = Drag::Scroll { last: y };
-                    } else if (changed || dx.abs() > slop) && dx.abs() > dy.abs() {
-                        let t = self.theme();
-                        let width = t.m.w as f32 - t.m.margin * 2.0;
-                        let cell = width * 0.56;
-                        self.state.home_status_offset = (start_offset - dx).clamp(0.0, cell * 2.0);
-                        self.dirty = true;
-                        self.drag = Drag::StatusSwipe { start_x, start_y, start_offset, changed: true };
-                    } else {
-                        self.drag = Drag::StatusSwipe { start_x, start_y, start_offset, changed };
-                    }
-                }
                 Drag::Edge { start, from_left, armed, cy, .. } => {
                     let travel = if from_left { x - start } else { start - x };
                     let ready = travel > m.dp(BACK_SWIPE_DP);
@@ -293,15 +269,6 @@ impl App {
                 Drag::Idle => {}
             },
             Touch::Up => match std::mem::replace(&mut self.drag, Drag::Idle) {
-                Drag::StatusSwipe { changed: true, .. } => {
-                    let t = self.theme();
-                    let width = t.m.w as f32 - t.m.margin * 2.0;
-                    let cell = width * 0.56;
-                    self.state.home_status_offset = (self.state.home_status_offset / cell).round().clamp(0.0, 2.0) * cell;
-                    self.state.home_status_page = if self.state.home_status_offset > 0.0 { 1 } else { 0 };
-                    self.dirty = true;
-                }
-                Drag::StatusSwipe { .. } => {}
                 Drag::Press { action: Some(a), .. } => {
                     if let Some(p) = &mut self.row_press {
                         p.lift(now);
