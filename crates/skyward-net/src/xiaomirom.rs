@@ -41,12 +41,15 @@ pub fn validate_catalogue_url(url: &str) -> Result<()> {
 /// The catalogue combines Fastboot, stable Recovery, and Weekly/Beta
 /// sections; only anchors in the stable Recovery section are considered.
 pub fn stable_recovery_history(html: &str) -> Vec<StableRecovery> {
-    let lower = html.to_ascii_lowercase();
-    let Some(start) = lower.find("stable recovery rom") else { return Vec::new() };
+    // Search actual heading elements, not arbitrary page text. XiaomiROM's
+    // SEO metadata can mention "Stable Recovery ROM" before the visible
+    // catalogue; a plain substring search starts in that metadata and sees
+    // none of the release links.
+    let Some(start) = heading_section_start(html, &["stable recovery rom"]) else {
+        return Vec::new();
+    };
     let tail = &html[start..];
-    let lower_tail = &lower[start..];
-    let end = lower_tail.find("weekly/beta recovery rom")
-        .or_else(|| lower_tail.find("weekly / beta recovery rom"))
+    let end = next_heading_start(tail, &["weekly/beta recovery rom", "weekly / beta recovery rom"])
         .unwrap_or(tail.len());
     let section = &tail[..end];
 
@@ -92,6 +95,58 @@ pub fn recovery_download(html: &str) -> Result<RecoveryDownload> {
         }
     }
     anyhow::bail!("the Recovery detail page has no direct Xiaomi CDN URL")
+}
+
+
+/// Find the content immediately after a real h1-h6 heading whose visible
+/// text contains one of `needles` (case-insensitive).
+fn heading_section_start(html: &str, needles: &[&str]) -> Option<usize> {
+    let lower = html.to_ascii_lowercase();
+    let mut cursor = 0;
+    while let Some(relative) = lower[cursor..].find("<h") {
+        let open = cursor + relative;
+        let bytes = lower.as_bytes();
+        let level = *bytes.get(open + 2)?;
+        if !(b'1'..=b'6').contains(&level) {
+            cursor = open + 2;
+            continue;
+        }
+        let tag_end = lower[open..].find('>')? + open;
+        let close_tag = format!("</h{}", level as char);
+        let close = lower[tag_end + 1..].find(&close_tag).map(|i| tag_end + 1 + i)?;
+        let heading_text = strip_tags(&html[tag_end + 1..close]).to_ascii_lowercase();
+        if needles.iter().any(|needle| heading_text.contains(needle)) {
+            let close_end = lower[close..].find('>')? + close + 1;
+            return Some(close_end);
+        }
+        cursor = close + close_tag.len();
+    }
+    None
+}
+
+/// Find the next real heading containing one of `needles` and return its
+/// opening byte offset, so section parsing stops before the next catalogue.
+fn next_heading_start(html: &str, needles: &[&str]) -> Option<usize> {
+    let lower = html.to_ascii_lowercase();
+    let mut cursor = 0;
+    while let Some(relative) = lower[cursor..].find("<h") {
+        let open = cursor + relative;
+        let bytes = lower.as_bytes();
+        let level = *bytes.get(open + 2)?;
+        if !(b'1'..=b'6').contains(&level) {
+            cursor = open + 2;
+            continue;
+        }
+        let tag_end = lower[open..].find('>')? + open;
+        let close_tag = format!("</h{}", level as char);
+        let close = lower[tag_end + 1..].find(&close_tag).map(|i| tag_end + 1 + i)?;
+        let heading_text = strip_tags(&html[tag_end + 1..close]).to_ascii_lowercase();
+        if needles.iter().any(|needle| heading_text.contains(needle)) {
+            return Some(open);
+        }
+        cursor = close + close_tag.len();
+    }
+    None
 }
 
 /// Iterate opening `<a ...>` tags without depending on closing `</a>` tags.
@@ -215,6 +270,22 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].version, "OS3.0.310.0.WNBCNXM");
         assert!(items[0].details_url.contains("/download/"));
+    }
+
+    #[test]
+    fn catalogue_parser_ignores_seo_metadata_before_the_real_recovery_heading() {
+        let html = r#"
+            <meta name="description" content="Xiaomi Stable Recovery ROM catalogue">
+            <h2>Download Xiaomi 14 Pro Stable Fastboot ROM</h2>
+            <a href="/en/download/xiaomi-14-pro-shennong-stable-OS3.0.310.0.WNBCNXM/">fastboot</a>
+            <h2>Download Xiaomi 14 Pro Stable Recovery ROM</h2>
+            <a href="/en/download/xiaomi-14-pro-shennong-stable-OS3.0.310.0.WNBCNXM/">recovery</a>
+            <h2>Download Xiaomi 14 Pro Weekly/Beta Recovery ROM</h2>
+            <a href="/en/download/xiaomi-14-pro-shennong-beta-OS1.0.24.6.24.DEV/">beta</a>
+        "#;
+        let items = stable_recovery_history(html);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].version, "OS3.0.310.0.WNBCNXM");
     }
 
     #[test]
