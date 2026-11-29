@@ -3,10 +3,11 @@
 //! only when their download host belongs to Xiaomi's miui.com domain.
 
 use anyhow::{bail, ensure, Context, Result};
+use base64::Engine;
 use roxmltree::Document;
 use serde::Deserialize;
 
-const RSS: &str = "https://raw.githubusercontent.com/XiaomiFirmwareUpdater/miui-updates-tracker/master/rss/{codename}.xml";
+const RSS: &str = "https://api.github.com/repos/XiaomiFirmwareUpdater/miui-updates-tracker/contents/rss/{codename}.xml?ref=master";
 const DEVICES: &str = "https://api.github.com/repos/XiaomiFirmwareUpdater/miui-updates-tracker/contents/rss?per_page=1000";
 
 /// A historical ROM entry whose payload is hosted by Xiaomi.
@@ -30,6 +31,13 @@ pub enum Method { Recovery, Fastboot }
 #[derive(Deserialize)]
 struct DeviceFile { name: String }
 
+#[derive(Deserialize)]
+struct GithubFile {
+    content: Option<String>,
+    encoding: Option<String>,
+    message: Option<String>,
+}
+
 /// Return device codenames for which the public RSS catalogue has a feed.
 pub fn devices(agent: &ureq::Agent) -> Result<Vec<String>> {
     let mut response = agent.get(DEVICES).call().context("ask XiaomiFirmwareUpdater for its RSS device list")?;
@@ -48,10 +56,23 @@ pub fn devices(agent: &ureq::Agent) -> Result<Vec<String>> {
 /// recovery installer; only `Method::Recovery` may be installed there.
 pub fn history(agent: &ureq::Agent, codename: &str) -> Result<Vec<Rom>> {
     ensure!(valid_codename(codename), "invalid device codename {codename:?}");
+    // Use the GitHub Contents API instead of raw.githubusercontent.com.
+    // The latter is frequently unreachable on recovery networks even when
+    // api.github.com (already used for the device index) is reachable.
     let url = RSS.replace("{codename}", codename);
-    let mut response = agent.get(&url).call().with_context(|| format!("ask {url}"))?;
-    ensure!(response.status().is_success(), "XiaomiFirmwareUpdater answered {}", response.status());
-    let xml = response.body_mut().read_to_string().context("read ROM history feed")?;
+    let mut response = agent.get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .with_context(|| format!("ask GitHub for {codename}'s ROM history"))?;
+    ensure!(response.status().is_success(), "GitHub answered {}", response.status());
+    let body = response.body_mut().read_to_string().context("read GitHub ROM history response")?;
+    let file: GithubFile = serde_json::from_str(&body).context("parse GitHub ROM history response")?;
+    ensure!(file.encoding.as_deref() == Some("base64"), "GitHub did not return base64 ROM history content: {}", file.message.as_deref().unwrap_or("unknown response"));
+    let encoded = file.content.context("GitHub ROM history response has no content (the file may exceed the API size limit)")?;
+    let compact: String = encoded.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(compact)
+        .context("decode GitHub ROM history content")?;
+    let xml = String::from_utf8(bytes).context("ROM history feed is not UTF-8")?;
     parse_history(&xml, codename)
 }
 
