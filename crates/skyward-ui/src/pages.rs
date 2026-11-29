@@ -218,7 +218,6 @@ fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceIn
     let w = m.w as f32 - m.margin * 2.0;
     let h = m.dp(84.0);
     let cell_w = w * 0.56;
-    let content_w = cell_w * 5.0;
     c.fill_round_rect(x, top, w, h, m.card_radius, t.pal.card);
 
     let slot = i.slot.map(|s| s.letter()).unwrap_or("—").to_string();
@@ -242,20 +241,22 @@ fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceIn
         ["Active slot", "Data partition", "Free space", "Battery", "Power"]
     };
     let values = [slot, data_value, free, battery, power];
-    let mut strip = Canvas::new(content_w.ceil() as u32, h.ceil() as u32);
+    // Draw directly into the viewport. This avoids a second, oversized
+    // off-screen canvas, which could leave the status card blank on devices
+    // with constrained recovery graphics buffers.
+    let mut viewport = Canvas::new(w.ceil() as u32, h.ceil() as u32);
     let value_px = m.dp(16.0);
     let label_px = m.dp(11.0);
+    let scroll = offset.clamp(0.0, cell_w * 2.0);
     for index in 0..5 {
-        let left = cell_w * index as f32;
+        let left = cell_w * index as f32 - scroll;
         let center = left + cell_w * 0.5;
-        strip.text_vc(&f.heading, &values[index], center, h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(18.0)));
-        strip.text_vc(&f.body, labels[index], center, h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(18.0)));
+        viewport.text_vc(&f.heading, &values[index], center, h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(18.0)));
+        viewport.text_vc(&f.body, labels[index], center, h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(18.0)));
         if index > 0 {
-            strip.fill_round_rect(left, h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
+            viewport.fill_round_rect(left, h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
         }
     }
-    let mut viewport = Canvas::new(w.ceil() as u32, h.ceil() as u32);
-    viewport.lay(&strip, -(offset.clamp(0.0, cell_w * 2.0)).round() as i32, 0, 1.0);
     c.lay(&viewport, x.floor() as i32, top.floor() as i32, 1.0);
     top + h
 }
