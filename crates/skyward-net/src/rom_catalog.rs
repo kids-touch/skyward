@@ -32,12 +32,6 @@ pub struct RecoveryRom {
     pub source: RomSource,
 }
 
-impl RecoveryRom {
-    fn key(&self) -> String {
-        format!("{}|{}|{}", self.codename.to_ascii_lowercase(), self.version.to_ascii_lowercase(), self.region.as_deref().unwrap_or("").to_ascii_lowercase())
-    }
-}
-
 /// Parse the documented MIUIER V3 device document. `recovery` is the only
 /// package field consumed; `fastboot` is intentionally ignored.
 pub fn parse_miuier(codename: &str, document: &str) -> Result<Vec<RecoveryRom>> {
