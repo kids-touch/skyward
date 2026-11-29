@@ -56,14 +56,8 @@ pub fn history(agent: &ureq::Agent, codename: &str) -> Result<Vec<Rom>> {
     // XiaomiROM changed its catalogue: /series/<codename>/ is no longer
     // the ROM history page. The regional links under each device now point
     // to /rom/<device-and-region>-rom/. Match those links by codename.
-    let topic = anchors(&index).into_iter().find_map(|(href, label, _)| {
-        let path = href.to_ascii_lowercase();
-        let label = label.to_ascii_lowercase();
-        (path.contains("/rom/")
-            && (path.contains(&codename.to_ascii_lowercase())
-                || label.contains(&format!("({})", codename.to_ascii_lowercase()))))
-            .then(|| absolute_url(&href))
-    }).with_context(|| format!("XiaomiROM has no regional ROM page for {codename}"))?;
+    let topic = find_device_topic(&index, codename)
+        .with_context(|| format!("XiaomiROM has no regional ROM page for {codename}"))?;
 
     let page = fetch_text(agent, &topic)
         .with_context(|| format!("open XiaomiROM device page {topic}"))?;
@@ -126,6 +120,29 @@ pub fn history(agent: &ureq::Agent, codename: &str) -> Result<Vec<Rom>> {
         bail!("XiaomiROM returned no official ROM download links for {codename}");
     }
     Ok(found)
+}
+
+
+/// Resolve a device's regional ROM catalogue page. Prefer the live device
+/// index, but keep verified canonical URLs for devices whose links are not
+/// exposed by the index HTML (XiaomiROM currently omits shennong there).
+fn find_device_topic(index: &str, codename: &str) -> Option<String> {
+    let codename_lower = codename.to_ascii_lowercase();
+    let indexed = anchors(index).into_iter().find_map(|(href, label, _)| {
+        let path = href.to_ascii_lowercase();
+        let label = label.to_ascii_lowercase();
+        (path.contains("/rom/")
+            && (path.contains(&codename_lower)
+                || label.contains(&format!("({codename_lower})"))))
+            .then(|| absolute_url(&href))
+    });
+    indexed.or_else(|| match codename_lower.as_str() {
+        // Verified XiaomiROM catalogue URL for Xiaomi 14 Pro (shennong).
+        "shennong" => Some(format!(
+            "{SITE}/en/rom/xiaomi-14-pro-shennong-china-fastboot-recovery-rom/"
+        )),
+        _ => None,
+    })
 }
 
 fn fetch_text(agent: &ureq::Agent, url: &str) -> Result<String> {
@@ -258,6 +275,24 @@ mod tests {
         assert!(!is_xiaomi_download_url("https://evil@bigota.d.miui.com/a.zip"));
         assert!(!is_xiaomi_download_url("https://bigota.d.miui.com:8443/a.zip"));
         assert!(!is_xiaomi_download_url("http://bigota.d.miui.com/a.zip"));
+    }
+
+    #[test]
+    fn resolves_shennong_when_device_index_omits_regional_link() {
+        let topic = find_device_topic("<html></html>", "shennong").unwrap();
+        assert_eq!(
+            topic,
+            "https://xiaomirom.com/en/rom/xiaomi-14-pro-shennong-china-fastboot-recovery-rom/"
+        );
+    }
+
+    #[test]
+    fn prefers_matching_regional_link_from_device_index() {
+        let index = r#"<a href="/en/rom/xiaomi-14-pro-shennong-china-fastboot-recovery-rom/">Xiaomi 14 Pro (shennong)</a>"#;
+        assert_eq!(
+            find_device_topic(index, "shennong").unwrap(),
+            "https://xiaomirom.com/en/rom/xiaomi-14-pro-shennong-china-fastboot-recovery-rom/"
+        );
     }
 
     #[test]
