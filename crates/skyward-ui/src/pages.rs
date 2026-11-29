@@ -3084,6 +3084,19 @@ pub fn update(cx: &Ctx) -> Frame {
         let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::update::MERGING_NOTE));
         return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
     }
+    // Once the merge has completed there is nothing left to act on from
+    // this page. Keep the completed state visible, but do not expose the
+    // ordinary update/ROM controls underneath it.
+    if s.update == Standing::Merged {
+        let (title, detail) = fmt::update(l, &s.update, None);
+        let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::update::MERGING));
+        let row = Row::new(title).icon(GREEN, Icon::Layers).trail(Trail::None);
+        y = widgets::list(&mut c, t, f, y, &[row]).bottom;
+        if let Some(detail) = detail {
+            y = widgets::footnote(&mut c, t, f, y, &detail);
+        }
+        return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
+    }
     let mut y = top;
     if let Some(v) = &i.os_version {
         y = widgets::section_first(&mut c, t, f, y, l.pick(texts::common::THIS_PHONE));
