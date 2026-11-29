@@ -159,12 +159,16 @@ impl Worker {
                         End::Failed(Failure::Other("Fastboot 包不能通过 Recovery OTA 安装器安装".into()))
                     } else if !rom::is_xiaomi_download_url(&rom.url) {
                         End::Failed(Failure::Other("下载地址不是小米官方 HTTPS 域名".into()))
-                    } else if rom.md5.as_deref().is_none_or(|sum| sum.len() != 32 || !sum.bytes().all(|b| b.is_ascii_hexdigit())) {
-                        End::Failed(Failure::Other("索引没有提供有效 MD5，拒绝下载并安装".into()))
                     } else {
                         let a = http::official_rom_agent(servers.clone());
                         *using.lock().expect("the agent is not held by a thread that panicked") = Some(a.clone());
-                        let sum = Sum::Md5(rom.md5.clone().expect("checked above"));
+                        // XiaomiROM sometimes publishes no MD5. In that case
+                        // download over the official Xiaomi HTTPS host and let
+                        // the Recovery installer verify the package signature.
+                        let sum = match rom.md5.clone() {
+                            Some(value) if value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()) => Sum::Md5(value),
+                            _ => Sum::None,
+                        };
                         let result = download::fetch(&a, &rom.url, &path, &sum, &stopping, &mut |p| tell(Event::Progress(p, 0)));
                         match result {
                             Ok(()) => End::Downloaded,
