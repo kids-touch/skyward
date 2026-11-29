@@ -1518,10 +1518,6 @@ other_root = "Stelle zuerst das Boot-Image des anderen Root-Managers wieder her;
 
 [official_rom]
 title = "Offizielles ROM"
-hint = "Gerätecodename eingeben, z. B. shennong"
-choose = "Gerätecodename auswählen"
-device_error = "Geräteliste nicht verfügbar: {why}. Du kannst den Codename auch direkt eingeben."
-lookup = "Versionsverlauf für dieses Gerät suchen"
 lookup_failed = "Suche fehlgeschlagen: {why}"
 history = "Versionsverlauf ({n})"
 region_na = "Region unbekannt"

@@ -3568,6 +3568,13 @@ impl Pages<'_> {
                 ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
                 self.rom_worker = Some(updates::Worker::start(updates::Task::RomDevices, self.servers.clone())?);
             }
+            Effect::LookupDetectedRoms => {
+                ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
+                let codename = cfg.device.codename.clone();
+                self.rom_worker = Some(updates::Worker::start(
+                    updates::Task::RomHistory { codename }, self.servers.clone()
+                )?);
+            }
             Effect::LookupRoms(codename) => {
                 ensure!(self.rom_worker.is_none(), "a ROM query or download is already running");
                 self.rom_worker = Some(updates::Worker::start(updates::Task::RomHistory { codename }, self.servers.clone())?);

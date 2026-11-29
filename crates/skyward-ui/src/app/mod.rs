@@ -476,6 +476,7 @@ pub enum Action {
     /// Install the full package downloaded.
     InstallDownloaded,
     LookupRoms,
+    LookupDetectedRoms,
     SelectRomDevice(usize),
     DownloadRom(usize),
     StopRomDownload,
@@ -788,6 +789,8 @@ pub enum Effect {
     Download(Release),
     StopDownload,
     ReadRomDevices,
+    /// Look up ROMs for the device this recovery was built for.
+    LookupDetectedRoms,
     LookupRoms(String),
     DownloadRom(skyward_net::rom::Rom),
     StopRomDownload,

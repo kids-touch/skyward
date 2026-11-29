@@ -18,6 +18,9 @@ const CHUNK: usize = 1 << 20;
 pub enum Sum {
     Md5(String),
     Sha256(String),
+    /// No published checksum is available; transport remains HTTPS and the
+    /// Recovery OTA package signature is verified by the installer.
+    None,
 }
 
 /// Where a package is downloaded to until it is whole and checked.
@@ -116,13 +119,14 @@ fn hash_of<D: Digest>(file: &mut File, total: u64, stop: &AtomicBool, progress: 
 /// middle sends it all again.
 pub fn fetch(agent: &ureq::Agent, url: &str, path: &Path, sum: &Sum, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
     match sum {
-        Sum::Md5(hex) => fetch_as::<Md5>(agent, url, path, hex, stop, progress),
-        Sum::Sha256(hex) => fetch_as::<Sha256>(agent, url, path, hex, stop, progress),
+        Sum::Md5(hex) => fetch_as::<Md5>(agent, url, path, Some(hex), stop, progress),
+        Sum::Sha256(hex) => fetch_as::<Sha256>(agent, url, path, Some(hex), stop, progress),
+        Sum::None => fetch_as::<Md5>(agent, url, path, None, stop, progress),
     }
 }
 
 /// [`fetch`], with the digest by `D` in hex.
-fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, sum: &str, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
+fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, sum: Option<&str>, stop: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<()> {
     let part = partial(path);
     let dir = path.parent().context("a package's path is in a folder")?;
     fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
@@ -180,7 +184,7 @@ fn fetch_as<D: Digest>(agent: &ureq::Agent, url: &str, path: &Path, sum: &str, s
         }
         file.sync_all().with_context(|| format!("write {} through", part.display()))?;
     }
-    if hex::encode(hash.finalize()) != sum.to_lowercase() {
+    if sum.is_some_and(|expected| hex::encode(hash.finalize()).to_lowercase() != expected.to_lowercase()) {
         drop(file);
         fs::remove_file(&part).with_context(|| format!("delete {}", part.display()))?;
         bail!(Damaged);

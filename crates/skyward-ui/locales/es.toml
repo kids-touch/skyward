@@ -1525,10 +1525,6 @@ other_root = "Restaura primero la imagen boot del otro gestor de root; ambos no 
 
 [official_rom]
 title = "ROM oficial"
-hint = "Introduce el código del dispositivo, p. ej. shennong"
-choose = "Elegir código del dispositivo"
-device_error = "La lista de dispositivos no está disponible: {why}. También puedes introducir el código directamente."
-lookup = "Buscar versiones anteriores de este dispositivo"
 lookup_failed = "Error de búsqueda: {why}"
 history = "Versiones anteriores ({n})"
 region_na = "Región no disponible"

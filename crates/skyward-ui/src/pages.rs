@@ -3155,37 +3155,25 @@ pub fn update(cx: &Ctx) -> Frame {
     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top)
 }
 
-/// Manually select a Xiaomi device codename, browse its historical Recovery
-/// packages and download one for the existing OTA installer.
+/// Show ROM history for the detected device and download a Recovery package
+/// for the existing OTA installer.
 pub fn official_rom(cx: &Ctx) -> Frame {
-    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let (t, f, s, i, l) = (cx.t, cx.f, cx.state, cx.info, cx.state.lang);
     let has_history = s.rom_history.is_some();
     let mut c = if has_history { long_page(cx) } else { page(cx) };
     let mut out = Vec::new();
-    let (at, cancel) = widgets::search_layout(t);
-    let field = widgets::search_field(&mut c, t, f, at.x, at.w, at.y + at.h / 2.0, &s.search, l.pick(texts::official_rom::HINT));
-    widgets::cancel_button(&mut c, t, cancel);
-    out.push(Hit { rect: cancel, action: Action::Back });
-    if let Some(rect) = field.clear { out.push(Hit { rect, action: Action::ClearSearch }); }
-    let top = field.field.y + field.field.h + t.m.dp(12.0);
-    let mut y = top;
-    if !has_history && let Some(Ok(devices)) = &s.rom_devices {
-        y = widgets::section(&mut c, t, f, y, l.pick(texts::official_rom::CHOOSE));
-        let matches: Vec<(usize, &String)> = devices.iter().enumerate()
-            .filter(|(_, d)| s.search.trim().is_empty() || d.contains(s.search.trim()))
-            .take(12).collect();
-        let rows: Vec<Row> = matches.iter().map(|(_, d)| Row::new(d).trail(Trail::Arrow)).collect();
-        let list = widgets::list(&mut c, t, f, y, &rows);
-        let keyboard_top = t.m.h as f32 - widgets::keyboard_height(t);
-        let actions: Vec<Action> = matches.iter().map(|(index, _)| Action::SelectRomDevice(*index)).collect();
-        out.extend(list.rows.iter().zip(actions).filter(|(rect, _)| rect.y + rect.h <= keyboard_top).map(|(&rect, action)| Hit { rect, action }));
-        y = list.bottom + t.m.card_gap;
-    } else if !has_history && let Some(Err(why)) = &s.rom_devices {
-        y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::device_error(l, why));
+    let top = t.m.content_top;
+    let mut y = widgets::section_first(&mut c, t, f, top, "当前设备");
+    let device = format!("{} · {}", i.model, i.codename);
+    y = widgets::list(&mut c, t, f, y, &[Row::new(&device)]).bottom + t.m.card_gap;
+    if !has_history {
+        let lookup = widgets::list(&mut c, t, f, y, &[Row::new("自动检测并查询此设备 ROM").trail(Trail::Arrow)]);
+        out.extend(hits(&lookup.rows, &[Action::LookupDetectedRoms]));
+        y = lookup.bottom + t.m.card_gap;
     }
-    let query = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::official_rom::LOOKUP)).icon(PURPLE, Icon::Globe)]);
-    out.extend(hits(&query.rows, &[Action::LookupRoms]));
-    y = query.bottom + t.m.card_gap;
+    if !has_history && !s.online() {
+        y = widgets::footnote(&mut c, t, f, y, "已识别设备，连接 Wi-Fi 后重新打开此页面即可自动查询 ROM。");
+    }
     if let Some(result) = &s.rom_history {
         match result {
             Err(why) => y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::lookup_failed(l, why)),
@@ -3201,9 +3189,8 @@ pub fn official_rom(cx: &Ctx) -> Frame {
                     r.released.as_deref().unwrap_or(l.pick(texts::official_rom::DATE_NA)))).collect();
                 let rows: Vec<Row> = roms.iter().zip(&details).map(|(r, d)| Row::new(if r.version.is_empty() { &r.name } else { &r.version }).subtitle(d).trail(Trail::Arrow)).collect();
                 let list = widgets::list(&mut c, t, f, y, &rows);
-                let keyboard_top = if has_history { f32::INFINITY } else { t.m.h as f32 - widgets::keyboard_height(t) };
                 let actions: Vec<Action> = (0..rows.len()).map(Action::DownloadRom).collect();
-                out.extend(list.rows.iter().zip(actions).filter(|(rect, _)| rect.y + rect.h <= keyboard_top).map(|(&rect, action)| Hit { rect, action }));
+                out.extend(hits(&list.rows, &actions));
                 y = list.bottom;
             }
         }
@@ -3235,11 +3222,7 @@ pub fn official_rom(cx: &Ctx) -> Frame {
         out.extend(hits(&install.rows, &[Action::InstallRom]));
         y = install.bottom;
     }
-    if !has_history {
-        keyboard_hits(&mut c, t, f, s, l.pick(texts::search::SEARCH), &mut out);
-    }
-    let canvas = if has_history { fit(c, t, y) } else { c };
-    Frame { back: false, caret: (!has_history).then_some(field.caret), ..Frame::new(t, canvas, out, l.pick(texts::official_rom::TITLE), 0.0) }
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::official_rom::TITLE), 0.0)
 }
 
 /// Asking the update server for the newest system, then its full package:

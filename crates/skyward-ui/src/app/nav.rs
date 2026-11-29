@@ -380,7 +380,7 @@ impl App {
                 self.state.layer = Layer::Letters;
                 self.state.rom_history = None;
                 self.state.rom_downloaded = None;
-                if self.state.online() { vec![Effect::ReadRomDevices] } else { Vec::new() }
+                if self.state.online() { vec![Effect::LookupDetectedRoms] } else { Vec::new() }
             }
             Screen::Search => {
                 self.state.search.clear();

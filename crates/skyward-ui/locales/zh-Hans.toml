@@ -1511,10 +1511,6 @@ other_root = "请先恢复另一个 Root 的原厂 boot，两者不能共存。"
 
 [official_rom]
 title = "官方 ROM"
-hint = "输入设备代号，例如 shennong"
-choose = "选择设备代号"
-device_error = "设备列表暂不可用：{why}；也可以直接输入设备代号。"
-lookup = "查询此设备的历史版本"
 lookup_failed = "查询失败：{why}"
 history = "历史版本（{n}）"
 region_na = "地区未知"

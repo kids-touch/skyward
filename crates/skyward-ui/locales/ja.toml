@@ -1511,10 +1511,6 @@ other_root = "先にもう一方の root マネージャーの boot イメージ
 
 [official_rom]
 title = "公式 ROM"
-hint = "デバイスコードを入力（例：shennong）"
-choose = "デバイスコードを選択"
-device_error = "デバイス一覧を利用できません：{why}。コードを直接入力することもできます。"
-lookup = "このデバイスの過去のバージョンを検索"
 lookup_failed = "検索失敗：{why}"
 history = "過去のバージョン（{n}）"
 region_na = "地域情報なし"

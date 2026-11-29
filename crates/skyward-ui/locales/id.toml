@@ -1511,10 +1511,6 @@ other_root = "Pulihkan dulu image boot pengelola root lainnya; keduanya tidak bi
 
 [official_rom]
 title = "ROM Resmi"
-hint = "Masukkan codename perangkat, mis. shennong"
-choose = "Pilih codename perangkat"
-device_error = "Daftar perangkat tidak tersedia: {why}. Anda juga dapat memasukkan codename secara langsung."
-lookup = "Cari versi terdahulu perangkat ini"
 lookup_failed = "Pencarian gagal: {why}"
 history = "Versi terdahulu ({n})"
 region_na = "Wilayah tidak tersedia"

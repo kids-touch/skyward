@@ -271,7 +271,7 @@ pub struct State {
     /// Downloading the newest system's full package, or how that last
     /// ended.
     pub download: Option<DownloadJob>,
-    /// ROM history for the manually entered device codename.
+    /// ROM history for the automatically detected recovery device.
     pub rom_devices: Option<Result<Vec<String>, String>>,
     pub rom_history: Option<Result<Vec<skyward_net::rom::Rom>, String>>,
     /// Download of the selected official Recovery ROM.
