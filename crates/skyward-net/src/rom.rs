@@ -190,7 +190,7 @@ fn official_download(html: &str, method: Method) -> Result<(String, String)> {
     // scripts rather than a normal anchor. Scan URL-like text as a fallback.
     for candidate in html.split_whitespace() {
         let candidate = candidate.trim_matches(|c: char| {
-            matches!(c, '"' | '\\'' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '<' | '>')
+            matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '<' | '>')
         });
         let candidate = decode_entities(candidate);
         if is_xiaomi_download_url(&candidate) {
