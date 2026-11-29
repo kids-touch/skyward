@@ -38,6 +38,7 @@ pub mod rescue;
 #[cfg(target_os = "android")]
 mod root;
 #[cfg(any(target_os = "android", test))]
+#[allow(dead_code)]
 mod rom_storage;
 #[cfg(target_os = "android")]
 #[allow(dead_code)]
