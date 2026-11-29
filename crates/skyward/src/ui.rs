@@ -1390,6 +1390,8 @@ struct Pages<'a> {
     /// Asking the update server, and downloading the full package.
     checker: Option<updates::Worker>,
     downloader: Option<updates::Worker>,
+    /// Historical Xiaomi Recovery ROM catalogue lookup and download.
+    rom_worker: Option<rom_download::Worker>,
     /// Asking GitHub for Skyward's newest release, and updating to it.
     skyward_checker: Option<updates::Worker>,
     skyward_updater: Option<updates::Worker>,
@@ -1648,6 +1650,7 @@ impl<'a> Pages<'a> {
             pending_unlock: None,
             checker: None,
             downloader: None,
+            rom_worker: None,
             skyward_checker: None,
             skyward_updater: None,
             root_worker: None,
@@ -1854,6 +1857,7 @@ impl<'a> Pages<'a> {
         self.serve_files()?;
         self.keep_settings(now)?;
         self.updates_told(now)?;
+        self.rom_told(now);
         self.skyward_told(now)?;
         self.root_told(now)?;
         self.magisk_told(now)?;
@@ -2924,6 +2928,45 @@ impl Pages<'_> {
         Ok(())
     }
 
+    /// What the XiaomiROM history, detail resolver, or Recovery ROM transfer told.
+    fn rom_told(&mut self, _now: u64) {
+        let told = self.rom_worker.as_ref().map(rom_download::Worker::events).unwrap_or_default();
+        let mut ended = false;
+        for event in told {
+            match event {
+                rom_download::Event::History(answer) => {
+                    self.app.rom_history(answer.map(|items| items.into_iter().map(|item| skyward_ui::app::RomVersion { version: item.version, details_url: item.details_url }).collect()));
+                    ended = true;
+                }
+                rom_download::Event::Resolved(answer) => {
+                    self.app.rom_resolved(answer.map(|file| skyward_ui::app::RomFile { filename: file.filename, url: file.url }));
+                    ended = true;
+                }
+                rom_download::Event::Progress(progress) => self.app.rom_download_progress(progress),
+                rom_download::Event::Downloaded { path, sha256 } => {
+                    eprintln!("Xiaomi Recovery ROM downloaded and ZIP-validated: {} (local SHA-256 {sha256})", path.display());
+                    self.app.rom_download_ended(Ok((path.display().to_string(), sha256)));
+                    ended = true;
+                }
+                rom_download::Event::Stopped => {
+                    self.app.rom_download_ended(Err("Recovery ROM download stopped; partial data may be resumed by retrying".to_string()));
+                    ended = true;
+                }
+                rom_download::Event::Failed(why) => {
+                    if self.app.state.rom_history_loading {
+                        self.app.rom_history(Err(why));
+                    } else if self.app.state.rom_resolving {
+                        self.app.rom_resolved(Err(why));
+                    } else {
+                        self.app.rom_download_ended(Err(why));
+                    }
+                    ended = true;
+                }
+            }
+        }
+        if ended { self.rom_worker = None; }
+    }
+
     /// What asking the update server, and downloading the system's full
     /// package, told.
     fn updates_told(&mut self, now: u64) -> Result<()> {
@@ -3348,6 +3391,16 @@ impl Pages<'_> {
                     self.installer = Some(Installer::open(PathBuf::from(path), detach(self.programs.to_vec()), install_options(&self.app))?);
                 }
             }
+            Effect::InstallRomPath(path) => {
+                if self.may_install(now)? {
+                    let mut options = install_options(&self.app);
+                    // A local SHA-256 only fingerprints the downloaded bytes;
+                    // it is not a publisher checksum. Require Xiaomi's
+                    // package signature before any update script can run.
+                    options.signed = true;
+                    self.installer = Some(Installer::open(PathBuf::from(path), detach(self.programs.to_vec()), options)?);
+                }
+            }
             Effect::Flash { partition, place, pick } => {
                 let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
                 self.installer.as_ref().context("no installer holds an image")?.flash(partition, pick.slots(place, slot));
@@ -3528,6 +3581,26 @@ impl Pages<'_> {
                 wlan_worker(&self.wlan)?.send(wlan::Command::Auto(auto));
             }
             Effect::CheckUpdate => self.check_update()?,
+            Effect::RomHistory => {
+                ensure!(self.rom_worker.is_none(), "a Xiaomi Recovery ROM task is already running");
+                let page_url = skyward_net::xiaomirom::default_page().to_string();
+                self.rom_worker = Some(rom_download::Worker::start(rom_download::Task::History { page_url }, self.servers.clone())?);
+            }
+            Effect::RomResolve(release) => {
+                ensure!(self.rom_worker.is_none(), "a Xiaomi Recovery ROM task is already running");
+                self.rom_worker = Some(rom_download::Worker::start(rom_download::Task::Resolve {
+                    release: skyward_net::xiaomirom::StableRecovery { version: release.version, details_url: release.details_url },
+                }, self.servers.clone())?);
+            }
+            Effect::RomDownload(file) => {
+                ensure!(self.rom_worker.is_none(), "a Xiaomi Recovery ROM task is already running");
+                ensure!(self.installer.is_none(), "an installer is running already");
+                self.rom_worker = Some(rom_download::Worker::start(rom_download::Task::Download {
+                    release: skyward_net::xiaomirom::RecoveryDownload { filename: file.filename, url: file.url },
+                    storage_open: self.app.state.data.storage_open(),
+                }, self.servers.clone())?);
+            }
+            Effect::RomStop => self.rom_worker.as_ref().context("there is no Recovery ROM download to stop")?.stop(),
             Effect::Download(release) => self.download(release, now)?,
             Effect::StopDownload => self.downloader.as_ref().context("there is no download to stop")?.stop(),
             Effect::CheckSkyward => {
