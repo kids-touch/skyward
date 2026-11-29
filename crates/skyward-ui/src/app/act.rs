@@ -757,6 +757,18 @@ impl App {
                 self.state.search = codename;
                 return self.act(Action::LookupRoms, now);
             }
+            Action::LookupDetectedRoms => {
+                if !self.state.online() {
+                    self.open(Screen::Wlan);
+                    return self.arrive_at(Screen::Wlan);
+                }
+                self.state.rom_history = None;
+                self.state.rom_downloaded = None;
+                self.state.rom_job = None;
+                self.state.rom_name = None;
+                self.refresh();
+                return vec![Effect::LookupDetectedRoms];
+            }
             Action::LookupRoms => {
                 let codename = self.state.search.trim().to_ascii_lowercase();
                 if codename.is_empty() || codename.len() > 64 || !codename.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
@@ -778,8 +790,6 @@ impl App {
                 let Some(rom) = roms.get(index).cloned() else { return Vec::new() };
                 if rom.method != skyward_net::rom::Method::Recovery {
                     self.say("Fastboot 包不能通过 Recovery OTA 安装器安装", now);
-                } else if rom.md5.is_none() {
-                    self.say("该版本没有可验证的 MD5，已拒绝下载", now);
                 } else if !self.state.data.storage_open() {
                     self.open(Screen::Decrypt);
                     return self.arrive_at(Screen::Decrypt);
