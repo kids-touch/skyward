@@ -74,6 +74,8 @@ pub struct Settings {
     /// Fetch the latest KernelSU release for the next install.
     pub kernel_su_online: bool,
     pub install: Install,
+    /// Allow installing OTA packages with an older post-timestamp/security patch.
+    pub allow_timestamp_rollback: bool,
     pub backup: Backup,
     pub logs: Logs,
     /// Remember screen-lock credentials for automatic DATA unlock.
@@ -179,6 +181,7 @@ impl Settings {
             auto_root: state.auto_root.name().to_string(),
             kernel_su_online: state.kernel_su_online,
             install: Install { check_signature: state.check_signature, keep_recovery: state.keep_recovery },
+            allow_timestamp_rollback: state.allow_timestamp_rollback,
             backup: Backup {
                 parts: names(&state.backup, &PARTS),
                 to: match state.backup_to {
@@ -259,6 +262,7 @@ impl Settings {
         state.kernel_su_online = self.kernel_su_online;
         state.check_signature = self.install.check_signature;
         state.keep_recovery = self.install.keep_recovery;
+        state.allow_timestamp_rollback = self.allow_timestamp_rollback;
         state.backup = picked(&self.backup.parts, &PARTS);
         match self.backup.to.as_str() {
             STORAGE => state.backup_to = Place::Storage,
@@ -419,6 +423,7 @@ mod tests {
             vibration: 0.4,
             file_transfer: false,
             check_signature: true,
+            allow_timestamp_rollback: true,
             keep_recovery: false,
             auto_root: AutoRoot::KernelSu,
             kernel_su_online: true,
@@ -438,6 +443,7 @@ mod tests {
         assert!(!back.follow_system_zone);
         assert_eq!(back.system_zone, state.system_zone, "a zone of the system's that the pages do not list");
         assert_eq!(back.auto_root, AutoRoot::KernelSu, "the chosen root patches the new slot after an install");
+        assert!(back.allow_timestamp_rollback, "the timestamp rollback preference persists across starts");
         assert_eq!(back.skyward_source, DownloadSource::GhFast, "the chosen Skyward download source is kept");
         assert!(back.kernel_su_online, "the next KernelSU install asks for the latest release");
     }
