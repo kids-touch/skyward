@@ -3152,16 +3152,16 @@ pub fn official_rom(cx: &Ctx) -> Frame {
         out.extend(list.rows.iter().zip(actions).filter(|(rect, _)| rect.y + rect.h <= keyboard_top).map(|(&rect, action)| Hit { rect, action }));
         y = list.bottom + t.m.card_gap;
     } else if !has_history && let Some(Err(why)) = &s.rom_devices {
-        y = widgets::footnote(&mut c, t, f, y, &l.pick(texts::official_rom::device_error).replace("{why}", why));
+        y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::device_error(l, why));
     }
     let query = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::official_rom::LOOKUP)).icon(PURPLE, Icon::Globe)]);
     out.extend(hits(&query.rows, &[Action::LookupRoms]));
     y = query.bottom + t.m.card_gap;
     if let Some(result) = &s.rom_history {
         match result {
-            Err(why) => y = widgets::footnote(&mut c, t, f, y, &l.pick(texts::official_rom::lookup_failed).replace("{why}", why)),
+            Err(why) => y = widgets::footnote(&mut c, t, f, y, &texts::official_rom::lookup_failed(l, why)),
             Ok(roms) => {
-                let title = l.pick(texts::official_rom::history).replace("{n}", &roms.len().to_string());
+                let title = texts::official_rom::history(l, roms.len());
                 y = widgets::section(&mut c, t, f, y, &title);
                 let details: Vec<String> = roms.iter().map(|r| format!("{} · {} · {} · {} · {} · {}",
                     r.branch,
