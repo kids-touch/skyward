@@ -174,7 +174,7 @@ pub fn check_with_timestamp_rollback(update: &Update, phone: &Phone, allow_times
     // The preference relaxes only a genuine older timestamp. A missing or
     // malformed timestamp is still invalid OTA metadata and is never waived.
     let timestamp = m.get("post-timestamp").and_then(|t| t.parse().ok()).filter(|t| *t > 0)
-        .ok_or_else(|| Refusal::Older { package: 0, installed: build.timestamp })?;
+        .ok_or(Refusal::Older { package: 0, installed: build.timestamp })?;
     if timestamp < build.timestamp && !allow_timestamp_rollback {
         return Err(Refusal::Older { package: timestamp, installed: build.timestamp });
     }
