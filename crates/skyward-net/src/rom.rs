@@ -30,10 +30,12 @@ pub fn devices(agent: &ureq::Agent) -> Result<Vec<String>> {
     let mut names = Vec::new();
     for (href, label, _) in anchors(&html) {
         if !href.contains("/rom/") { continue; }
-        if let Some((_, tail)) = label.rsplit_once('(') {
-            if let Some((codename, _)) = tail.split_once(')') {
-                let codename = codename.trim();
-                if valid_codename(codename) { names.push(codename.to_owned()); }
+        if let Some((_, tail)) = label.rsplit_once('(')
+            && let Some((codename, _)) = tail.split_once(')')
+        {
+            let codename = codename.trim();
+            if valid_codename(codename) {
+                names.push(codename.to_owned());
             }
         }
     }
