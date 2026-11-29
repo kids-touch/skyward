@@ -8,8 +8,9 @@
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-pub const MIUIER_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
+pub const MIUIER_DEVICE_URL: &str = "https://raw.githubusercontent.com/HegeKen/miroms/master/api/v3/devices/";
 pub const MIUIVER_SEARCH_URL: &str = "https://miuiver.com/wp-json/wp/v2/posts?search=";
+pub const MIUIVER_REST_ROUTE_URL: &str = "https://miuiver.com/?rest_route=/wp/v2/posts&search=";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RomSource {
@@ -137,21 +138,32 @@ pub fn merge_sources(sources: impl IntoIterator<Item = Vec<RecoveryRom>>) -> Vec
     merged
 }
 
-/// Fetch the MIUIER V3 document through Skyward's DNS-aware HTTP agent.
+/// Fetch the MIUIER V3 document from the project's public GitHub data mirror.
+/// The mirror is the documented raw-data endpoint and avoids depending on the
+/// API hostname, which may reject direct client requests with HTTP 403.
 pub fn fetch_miuier(agent: &ureq::Agent, codename: &str) -> Result<Vec<RecoveryRom>> {
     validate_codename(codename)?;
     let url = format!("{}{codename}.json", MIUIER_DEVICE_URL);
-    let body = agent.get(&url).call().with_context(|| format!("request {url}"))?
-        .body_mut().read_to_string().context("read MIUIER response")?;
+    let body = agent.get(&url).call().with_context(|| format!("request MIUIER mirror {url}"))?
+        .body_mut().read_to_string().context("read MIUIER mirror response")?;
     parse_miuier(codename, &body)
 }
 
-/// Fetch matching MIUIVER posts using its WordPress REST search endpoint.
+/// Fetch matching MIUIVER posts. Some hosts/WAFs reject the pretty `/wp-json/`
+/// route for external clients, so retry the equivalent WordPress `rest_route`
+/// form before reporting a source error.
 pub fn fetch_miuiver(agent: &ureq::Agent, codename: &str) -> Result<Vec<RecoveryRom>> {
     validate_codename(codename)?;
     let url = format!("{}{codename}&per_page=100", MIUIVER_SEARCH_URL);
-    let body = agent.get(&url).call().with_context(|| format!("request {url}"))?
-        .body_mut().read_to_string().context("read MIUIVER response")?;
+    let fallback_url = format!("{}{codename}&per_page=100", MIUIVER_REST_ROUTE_URL);
+    let body = match agent.get(&url).call() {
+        Ok(mut response) => response.body_mut().read_to_string().context("read MIUIVER response")?,
+        Err(primary_error) => {
+            let mut response = agent.get(&fallback_url).call()
+                .with_context(|| format!("request MIUIVER REST route {fallback_url} after {url} failed: {primary_error}"))?;
+            response.body_mut().read_to_string().context("read MIUIVER fallback response")?
+        }
+    };
     parse_miuiver(codename, &body)
 }
 
