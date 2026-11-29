@@ -1,3 +1,4 @@
+use crate::rom_download;
 use crate::backup;
 use crate::decrypt::{self, Decryptor};
 use crate::rescue;

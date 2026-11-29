@@ -74,7 +74,7 @@ pub fn fetch(
 pub fn validate_zip(path: &Path) -> Result<()> {
     let file = File::open(path).with_context(|| format!("open {} as a ZIP", path.display()))?;
     let mut archive = zip::ZipArchive::new(file).context("the downloaded ROM is not a valid ZIP archive")?;
-    ensure!(archive.len() > 0, "the downloaded ROM ZIP is empty");
+    ensure!(!archive.is_empty(), "the downloaded ROM ZIP is empty");
     ensure!(archive.len() <= 100_000, "the ROM ZIP contains an unreasonable number of entries");
     let mut has_update_metadata = false;
     for i in 0..archive.len() {

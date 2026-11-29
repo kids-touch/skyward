@@ -76,12 +76,12 @@ impl Worker {
                 Task::Download { release, storage_open } => {
                     let result = crate::rom_storage::fetch(
                         &a, &release.filename, &release.url, storage_open, &stopping,
-                        &mut |progress| tell(Event::Progress(progress)),
+                        &mut |progress| { tell(Event::Progress(progress)); },
                     );
                     match result {
-                        Ok((path, sha256)) => tell(Event::Downloaded { path, sha256 }),
-                        Err(_e) if stopping.load(Ordering::Relaxed) => tell(Event::Stopped),
-                        Err(e) => tell(Event::Failed(format!("{e:#}"))),
+                        Ok((path, sha256)) => { tell(Event::Downloaded { path, sha256 }); }
+                        Err(_e) if stopping.load(Ordering::Relaxed) => { tell(Event::Stopped); }
+                        Err(e) => { tell(Event::Failed(format!("{e:#}"))); }
                     }
                 }
             }
