@@ -220,11 +220,13 @@ fn html_anchors(html: &str) -> Vec<(String, String, String)> {
         });
         if let Some(href) = href {
             let label = strip_tags(&html[end_tag + 1..close]);
+            // Keep context local to this anchor. Looking both before and
+            // after the link can accidentally include the next download
+            // section (for example, a Fastboot section immediately following
+            // a Recovery link) and reject an otherwise valid Recovery ZIP.
             let mut from = start.saturating_sub(180);
-            let mut to = (close + 220).min(html.len());
             while from > 0 && !html.is_char_boundary(from) { from -= 1; }
-            while to < html.len() && !html.is_char_boundary(to) { to += 1; }
-            let context = strip_tags(&html[from..to]);
+            let context = strip_tags(&html[from..start]);
             out.push((href, label, context));
         }
         cursor = close + 4;
