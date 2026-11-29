@@ -14,6 +14,8 @@ pub struct State {
     pub dark: bool,
     /// Which half of the horizontally swipeable home status card is shown.
     pub home_status_page: usize,
+    /// Continuous horizontal position of the home status readings, in pixels.
+    pub home_status_offset: f32,
     pub brightness: f32,
     /// How long the screen stays on with nothing touched, by its place in
     /// [`SCREEN_OFF`].
@@ -287,6 +289,7 @@ impl Default for State {
             language_chosen: false,
             dark: false,
             home_status_page: 0,
+            home_status_offset: 0.0,
             brightness: SLIDER_START,
             // Two minutes.
             screen_off: 3,
