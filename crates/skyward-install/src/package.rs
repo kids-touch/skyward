@@ -143,6 +143,13 @@ pub struct Build {
 
 /// Whether `update` may go on `phone`.
 pub fn check(update: &Update, phone: &Phone) -> Result<(), Refusal> {
+    check_with_timestamp_rollback(update, phone, false)
+}
+
+/// Check a full OTA package, optionally allowing the package timestamp and
+/// security patch level to be older than the installed build. Device, serial,
+/// A/B format, and incremental-package checks are never bypassed.
+pub fn check_with_timestamp_rollback(update: &Update, phone: &Phone, allow_timestamp_rollback: bool) -> Result<(), Refusal> {
     let m = &update.metadata;
     let kind = m.get("ota-type").unwrap_or_default();
     if kind != "AB" {
@@ -164,15 +171,18 @@ pub fn check(update: &Update, phone: &Phone) -> Result<(), Refusal> {
     // A full package may install the version already there again; going
     // back needs a package made for the build it leaves, an incremental
     // one.
-    let timestamp = m.get("post-timestamp").and_then(|t| t.parse().ok()).unwrap_or(0);
-    if timestamp < build.timestamp {
+    // The preference relaxes only a genuine older timestamp. A missing or
+    // malformed timestamp is still invalid OTA metadata and is never waived.
+    let timestamp = m.get("post-timestamp").and_then(|t| t.parse().ok()).filter(|t| *t > 0)
+        .ok_or_else(|| Refusal::Older { package: 0, installed: build.timestamp })?;
+    if timestamp < build.timestamp && !allow_timestamp_rollback {
         return Err(Refusal::Older { package: timestamp, installed: build.timestamp });
     }
     // Patch levels are yyyy-mm-dd, so they order as text. Data that is
     // erased before the older system starts is never read under it.
     if let Some(patch) = m.get("post-security-patch-level") {
         let allowed = m.get("spl-downgrade") == Some("yes") || m.get("ota-downgrade") == Some("yes") || update.wipes();
-        if patch < build.security_patch.as_str() && !allowed {
+        if patch < build.security_patch.as_str() && !allowed && !allow_timestamp_rollback {
             return Err(Refusal::OlderPatch { package: patch.to_string(), installed: build.security_patch.clone() });
         }
     }
@@ -273,6 +283,18 @@ METADATA_SIZE=1024
         );
         let allowed = format!("{}spl-downgrade=yes\n", METADATA_TEXT.replace("2026-06-01", "2026-03-01"));
         assert_eq!(check(&update_with(&allowed, PROPERTIES_TEXT), &phone()), Ok(()));
+    }
+
+    #[test]
+    fn timestamp_rollback_switch_only_bypasses_timestamp_and_patch_level() {
+        let older = METADATA_TEXT
+            .replace("1781000000", "1770000000")
+            .replace("2026-06-01", "2026-03-01");
+        let update = update_with(&older, PROPERTIES_TEXT);
+        assert!(matches!(check(&update, &phone()), Err(Refusal::Older { .. })));
+        assert_eq!(check_with_timestamp_rollback(&update, &phone(), true), Ok(()));
+        let wrong_device = update_with(&older.replace("pre-device=ishtar", "pre-device=nuwa"), PROPERTIES_TEXT);
+        assert!(matches!(check_with_timestamp_rollback(&wrong_device, &phone(), true), Err(Refusal::OtherDevice(_))));
     }
 
     #[test]

@@ -69,6 +69,9 @@ pub struct Options {
     /// A zip with an install script runs only if it was signed with one of
     /// the keys the phone's updates are signed with.
     pub signed: bool,
+    /// Allow older OTA post-timestamp and security patch metadata. This does
+    /// not bypass device, package format, signature, or bootloader rollback checks.
+    pub allow_timestamp_rollback: bool,
 }
 
 /// What the installer tells the screen, in the order it happens.
