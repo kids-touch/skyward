@@ -209,13 +209,16 @@ fn hits(rects: &[Rect], actions: &[Action]) -> Vec<Hit> {
     rects.iter().zip(actions).map(|(&rect, &action)| Hit { rect, action }).collect()
 }
 
-/// The compact five-part status card immediately below the device card.
+/// The five-part status strip immediately below the device card. Its contents
+/// move continuously beneath a clipped viewport as the finger is dragged.
 #[allow(clippy::too_many_arguments)]
-fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceInfo, data: &Data, lang: Lang, page: usize) -> f32 {
+fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceInfo, data: &Data, lang: Lang, offset: f32) -> f32 {
     let m = &t.m;
     let x = m.margin;
     let w = m.w as f32 - m.margin * 2.0;
-    let h = m.dp(76.0);
+    let h = m.dp(84.0);
+    let cell_w = w * 0.56;
+    let content_w = cell_w * 5.0;
     c.fill_round_rect(x, top, w, h, m.card_radius, t.pal.card);
 
     let slot = i.slot.map(|s| s.letter()).unwrap_or("—").to_string();
@@ -233,30 +236,26 @@ fn home_status_card(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, i: &DeviceIn
         }
     }).unwrap_or_else(|| "—".into());
 
-
     let labels = if lang == Lang::Hans {
         ["当前槽位", "data 分区", "可用空间", "电池电量", "充放电功率"]
     } else {
         ["Active slot", "Data partition", "Free space", "Battery", "Power"]
     };
     let values = [slot, data_value, free, battery, power];
-    // Show three readings at a time inside the card's clipped viewport.
-    // The middle reading overlaps between pages, making the swipe feel continuous.
-    let mut viewport = Canvas::new(w.ceil() as u32, h.ceil() as u32);
-    let value_px = m.dp(14.0);
+    let mut strip = Canvas::new(content_w.ceil() as u32, h.ceil() as u32);
+    let value_px = m.dp(16.0);
     let label_px = m.dp(11.0);
-    let first = if page == 0 { 0 } else { 2 };
-    let cell_w = w / 3.0;
-    for column in 0..3 {
-        let index = first + column;
-        let cx = cell_w * (column as f32 + 0.5);
-        viewport.text_vc(&f.heading, &values[index], cx, h * 0.37, value_px, t.pal.text, Some(cell_w - m.dp(8.0)));
-        viewport.text_vc(&f.body, labels[index], cx, h * 0.73, label_px, t.pal.subtitle, Some(cell_w - m.dp(8.0)));
+    for index in 0..5 {
+        let left = cell_w * index as f32;
+        let center = left + cell_w * 0.5;
+        strip.text_vc(&f.heading, &values[index], center, h * 0.39, value_px, t.pal.text, Some(cell_w - m.dp(18.0)));
+        strip.text_vc(&f.body, labels[index], center, h * 0.72, label_px, t.pal.subtitle, Some(cell_w - m.dp(18.0)));
+        if index > 0 {
+            strip.fill_round_rect(left, h * 0.25, m.dp(1.0), h * 0.5, m.dp(1.0), t.pal.subtitle.with_alpha(45));
+        }
     }
-    // A small two-dot cue shows that the card has another page.
-    let dot_y = h - m.dp(5.0);
-    viewport.fill_circle(w / 2.0 - m.dp(5.0), dot_y, m.dp(1.8), if page == 0 { t.pal.accent } else { t.pal.subtitle });
-    viewport.fill_circle(w / 2.0 + m.dp(5.0), dot_y, m.dp(1.8), if page == 1 { t.pal.accent } else { t.pal.subtitle });
+    let mut viewport = Canvas::new(w.ceil() as u32, h.ceil() as u32);
+    viewport.lay(&strip, -(offset.clamp(0.0, cell_w * 2.0)).round() as i32, 0, 1.0);
     c.lay(&viewport, x.floor() as i32, top.floor() as i32, 1.0);
     top + h
 }
@@ -314,7 +313,7 @@ pub fn home(cx: &Ctx) -> Frame {
     out.push(Hit { rect: card.rows[0], action: Action::Open(Screen::About) });
     out.extend(card.rows[1..].iter().zip(&opens).filter_map(|(&rect, open)| open.map(|action| Hit { rect, action })));
     y = card.bottom + t.m.card_gap;
-    let status_bottom = home_status_card(&mut c, t, f, y, i, &cx.state.data, l, cx.state.home_status_page);
+    let status_bottom = home_status_card(&mut c, t, f, y, i, &cx.state.data, l, cx.state.home_status_offset);
     y = status_bottom + t.m.card_gap;
     // On a phone whose WLAN the recovery brings up, the WLAN comes first
     // under the device, as on the stock settings home; with it, where the
@@ -373,7 +372,7 @@ pub fn home(cx: &Ctx) -> Frame {
     // away.
     let height = fitted(t, system.bottom).max(t.m.h + fold.span.ceil() as u32);
     let mut frame = Frame { back: false, fold: Some(fold), ..Frame::new(t, c.crop_height(height), out, HOME_TITLE, cards_top) };
-    frame.horizontal_scroll = Some(Rect::new(t.m.margin, status_bottom - t.m.dp(76.0), t.m.w as f32 - t.m.margin * 2.0, t.m.dp(76.0)));
+    frame.horizontal_scroll = Some(Rect::new(t.m.margin, status_bottom - t.m.dp(84.0), t.m.w as f32 - t.m.margin * 2.0, t.m.dp(84.0)));
     frame
 }
 
