@@ -1506,3 +1506,22 @@ auto_patch = "Tambal otomatis setelah pemasangan"
 auto_patch_note = "Setelah pembaruan ditulis, tambal image boot slot baru dengan root terpasang sebelum memulai ulang."
 none = "Mati"
 other_root = "Pulihkan dulu image boot pengelola root lainnya; keduanya tidak bisa berdampingan."
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = 'Memuat riwayat versi stabil…'
+history = 'Lihat semua versi stabil'
+source = 'Sumber: XiaomiROM · Stable Recovery'
+wlan = 'Hubungkan ke WLAN terlebih dahulu'
+selected = 'Dipilih'
+stable = 'Stable Recovery'
+resolving = 'Mengurai tautan unduhan…'
+download = 'Unduh Recovery ROM yang dipilih'
+checking = 'Memeriksa data yang telah diunduh'
+downloading = 'Mengunduh Recovery ROM'
+stopping = 'Menghentikan…'
+stop = 'Hentikan unduhan'
+install = 'Pasang ROM yang diunduh'
+install_note = 'Struktur ZIP telah diperiksa; tanda tangan wajib diverifikasi saat pemasangan'
+no_versions = 'Tidak ditemukan versi Recovery stabil shennong di XiaomiROM.'
+storage_note = 'Saat /data terkunci, unduhan menggunakan /skyward/run/rom-download dan ditolak jika ruang kosong aktual tidak mencukupi. Setelah dekripsi, file disimpan ke /sdcard/downloaded_rom. SHA-256 adalah sidik jari lokal, bukan nilai verifikasi resmi.'

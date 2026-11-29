@@ -1513,3 +1513,22 @@ auto_patch = "Tự vá sau khi cài đặt"
 auto_patch_note = "Sau khi bản cập nhật được ghi, vá image boot của slot mới bằng root đã cài trước khi khởi động lại."
 none = "Tắt"
 other_root = "Hãy khôi phục image boot của trình quản lý root kia trước; cả hai không thể cùng tồn tại."
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = 'Đang tải lịch sử phiên bản ổn định…'
+history = 'Xem tất cả phiên bản ổn định'
+source = 'Nguồn: XiaomiROM · Stable Recovery'
+wlan = 'Vui lòng kết nối WLAN trước'
+selected = 'Đã chọn'
+stable = 'Stable Recovery'
+resolving = 'Đang phân giải liên kết tải xuống…'
+download = 'Tải Recovery ROM đã chọn'
+checking = 'Đang kiểm tra dữ liệu đã tải'
+downloading = 'Đang tải Recovery ROM'
+stopping = 'Đang dừng…'
+stop = 'Dừng tải xuống'
+install = 'Cài đặt ROM đã tải'
+install_note = 'Đã kiểm tra cấu trúc ZIP; bắt buộc xác minh chữ ký khi cài đặt'
+no_versions = 'Không tìm thấy phiên bản Recovery ổn định cho shennong trên XiaomiROM.'
+storage_note = 'Khi /data bị khóa, bản tải xuống dùng /skyward/run/rom-download và sẽ bị từ chối nếu dung lượng trống thực tế không đủ. Sau khi giải mã, tệp được lưu vào /sdcard/downloaded_rom. SHA-256 là dấu vân tay cục bộ, không phải giá trị xác minh chính thức.'

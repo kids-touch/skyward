@@ -1513,3 +1513,22 @@ auto_patch = "Kurulumdan sonra otomatik yama"
 auto_patch_note = "Bir güncelleme yazıldıktan sonra, yeniden başlatmadan önce yeni slotun boot imajını kurulu root ile yamalar."
 none = "Kapalı"
 other_root = "Önce diğer root yöneticisinin önyükleme imajını geri yükleyin; ikisi birlikte kalamaz."
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = 'Kararlı sürüm geçmişi yükleniyor…'
+history = 'Tüm kararlı sürümleri görüntüle'
+source = 'Kaynak: XiaomiROM · Stable Recovery'
+wlan = 'Önce WLAN bağlantısı kurun'
+selected = 'Seçildi'
+stable = 'Stable Recovery'
+resolving = 'İndirme bağlantısı çözümleniyor…'
+download = 'Seçilen Recovery ROM’u indir'
+checking = 'İndirilen bölüm denetleniyor'
+downloading = 'Recovery ROM indiriliyor'
+stopping = 'Durduruluyor…'
+stop = 'İndirmeyi durdur'
+install = 'İndirilen ROM’u yükle'
+install_note = 'ZIP yapısı denetlendi; yükleme sırasında imza doğrulaması zorunludur'
+no_versions = 'XiaomiROM üzerinde kararlı shennong Recovery sürümü bulunamadı.'
+storage_note = '/data kilitliyken indirmeler /skyward/run/rom-download konumunu kullanır ve gerçek boş alan yetersizse reddedilir. Şifre çözülünce /sdcard/downloaded_rom konumuna kaydedilir. SHA-256 yerel bir parmak izidir, resmî doğrulama değeri değildir.'

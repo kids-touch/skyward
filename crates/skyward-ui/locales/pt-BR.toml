@@ -1520,3 +1520,22 @@ auto_patch = "Aplicar patch automaticamente após instalar"
 auto_patch_note = "Depois de gravar uma atualização, aplica o patch na imagem boot do novo slot com o root instalado antes de reiniciar."
 none = "Desativado"
 other_root = "Restaure primeiro a imagem boot do outro gerenciador de root; os dois não podem coexistir."
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = 'Carregando o histórico de versões estáveis…'
+history = 'Ver todas as versões estáveis'
+source = 'Fonte: XiaomiROM · Stable Recovery'
+wlan = 'Conecte-se ao WLAN primeiro'
+selected = 'Selecionada'
+stable = 'Stable Recovery'
+resolving = 'Resolvendo o link de download…'
+download = 'Baixar a Recovery ROM selecionada'
+checking = 'Verificando os dados baixados'
+downloading = 'Baixando Recovery ROM'
+stopping = 'Parando…'
+stop = 'Parar download'
+install = 'Instalar a ROM baixada'
+install_note = 'Estrutura ZIP verificada; a assinatura é obrigatoriamente verificada durante a instalação'
+no_versions = 'Nenhuma versão estável da Recovery para shennong foi encontrada no XiaomiROM.'
+storage_note = 'Com /data bloqueado, os downloads usam /skyward/run/rom-download e são recusados se o espaço livre real for insuficiente. Após a descriptografia, são salvos em /sdcard/downloaded_rom. SHA-256 é uma impressão digital local, não um valor oficial de verificação.'

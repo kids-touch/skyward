@@ -1506,3 +1506,22 @@ auto_patch = "インストール後に自動パッチ"
 auto_patch_note = "更新の書き込み後、再起動する前に新しいスロットの boot イメージをインストール済みの root でパッチします。"
 none = "オフ"
 other_root = "先にもう一方の root マネージャーの boot イメージを復元してください。両方は共存できません。"
+
+[rom]
+heading = 'Xiaomi 14 Pro · Recovery ROM'
+loading = '安定版の履歴を読み込み中…'
+history = 'すべての安定版を表示'
+source = 'ソース：XiaomiROM · Stable Recovery'
+wlan = '先に WLAN に接続してください'
+selected = '選択済み'
+stable = 'Stable Recovery'
+resolving = 'ダウンロードリンクを解析中…'
+download = '選択した Recovery ROM をダウンロード'
+checking = 'ダウンロード済みデータを検証中'
+downloading = 'Recovery ROM をダウンロード中'
+stopping = '停止中…'
+stop = 'ダウンロードを停止'
+install = 'ダウンロードした ROM をインストール'
+install_note = 'ZIP 構造を確認済み。インストール時に署名検証を必須で実行します'
+no_versions = 'XiaomiROM に shennong の安定版 Recovery が見つかりません。'
+storage_note = '/data がロックされている場合、ダウンロード先は /skyward/run/rom-download となり、実際の空き容量が不足すると拒否されます。復号後は /sdcard/downloaded_rom に保存します。SHA-256 はローカル指紋であり、公式の検証値ではありません。'
