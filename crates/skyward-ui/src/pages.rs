@@ -3097,6 +3097,22 @@ pub fn update(cx: &Ctx) -> Frame {
         }
         return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
     }
+    // An update already written to the other slot has no action to take
+    // from this page. It will be merged automatically when that slot starts.
+    if let Standing::Installed(_) = s.update {
+        let next = match &s.boot_slots {
+            Some(Ok(slots)) => Some(slots.active),
+            _ => None,
+        };
+        let (title, detail) = fmt::update(l, &s.update, next);
+        let mut y = widgets::section_first(&mut c, t, f, top, l.pick(texts::update::MERGING));
+        let row = Row::new(title).icon(ORANGE, Icon::Layers).trail(Trail::None);
+        y = widgets::list(&mut c, t, f, y, &[row]).bottom;
+        if let Some(detail) = detail {
+            y = widgets::footnote(&mut c, t, f, y, &detail);
+        }
+        return Frame::new(t, fit(c, t, y), out, l.pick(texts::page::UPDATE), top);
+    }
     let mut y = top;
     if let Some(v) = &i.os_version {
         y = widgets::section_first(&mut c, t, f, y, l.pick(texts::common::THIS_PHONE));
