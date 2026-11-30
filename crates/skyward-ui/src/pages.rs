@@ -2838,7 +2838,8 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         .enumerate()
         .filter(|(_, rom)| rom.codename.eq_ignore_ascii_case(&cx.info.codename))
         .collect();
-    let mut groups: Vec<(usize, &'static str, Vec<(usize, &skyward_net::rom_catalog::RecoveryRom)>)> = Vec::new();
+    type RomGroup<'a> = (usize, &'static str, Vec<(usize, &'a skyward_net::rom_catalog::RecoveryRom)>);
+    let mut groups: Vec<RomGroup<'_>> = Vec::new();
     for (index, rom) in device_roms {
         let (category, label) = rom_category(&rom.version);
         if let Some(group) = groups.iter_mut().find(|(id, _, _)| *id == category) {
@@ -2884,10 +2885,23 @@ pub fn online_roms(cx: &Ctx) -> Frame {
             "当前设备暂无可用的 Recovery 卡刷包。请连接网络后刷新。"
         } else { "No Recovery ROMs found for this device. Connect to a network and refresh." });
     }
-    if let Some(job) = &s.online_rom_download {
-        if let Some(Err(why)) = &job.outcome {
-            y = widgets::footnote(&mut c, t, f, y, &format!("{}: {why}", if l == Lang::Hans { "下载失败" } else { "Download failed" }));
-        }
+    if let Some(job) = &s.online_rom_download
+        && let Some(Err(why)) = &job.outcome
+    {
+        y = widgets::footnote(
+            &mut c,
+            t,
+            f,
+            y,
+            &format!(
+                "{}: {why}",
+                if l == Lang::Hans {
+                    "下载失败"
+                } else {
+                    "Download failed"
+                }
+            ),
+        );
     }
     let mut frame = Frame::new(t, fit(c, t, y), out, if l == Lang::Hans { "在线 ROM 更新" } else { "Online ROM updates" }, top);
 
