@@ -810,6 +810,14 @@ impl App {
                     self.refresh();
                 }
             }
+            Action::ToggleOnlineRomCategory(index) => {
+                self.state.online_rom_expanded = if self.state.online_rom_expanded == Some(index) {
+                    None
+                } else {
+                    Some(index)
+                };
+                self.refresh();
+            }
             Action::DownloadOnlineRom => {
                 let Some(index) = self.state.online_rom_selected else { return Vec::new() };
                 let Some(rom) = self.state.online_roms.get(index).cloned() else { return Vec::new() };

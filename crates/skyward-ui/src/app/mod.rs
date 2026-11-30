@@ -476,6 +476,8 @@ pub enum Action {
     CheckUpdate,
     RefreshOnlineRoms,
     SelectOnlineRom(usize),
+    /// Expand or collapse one system-version group in the online Recovery ROM list.
+    ToggleOnlineRomCategory(usize),
     DownloadOnlineRom,
     StopOnlineRomDownload,
     InstallOnlineRom,

@@ -275,6 +275,8 @@ pub struct State {
     pub online_rom_errors: Vec<String>,
     pub online_rom_checking: bool,
     pub online_rom_selected: Option<usize>,
+    /// The expanded system-version group in the online Recovery ROM list.
+    pub online_rom_expanded: Option<usize>,
     pub online_rom_download: Option<OnlineRomDownload>,
     pub online_rom_file: Option<String>,
     /// The source chosen for downloading Skyward's own update.
@@ -416,6 +418,7 @@ impl Default for State {
             online_rom_errors: Vec::new(),
             online_rom_checking: false,
             online_rom_selected: None,
+            online_rom_expanded: None,
             online_rom_download: None,
             online_rom_file: None,
             skyward_source: DownloadSource::default(),

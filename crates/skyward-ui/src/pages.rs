@@ -2783,12 +2783,27 @@ pub fn advanced(cx: &Ctx) -> Frame {
 
 /// Browse complete Recovery ROMs from MIUIER and MIUIVER independently of
 /// the stock OTA and Skyward's own updater.
+/// Map a ROM version string to its expandable system-version group.
+fn rom_category(version: &str) -> (usize, &'static str) {
+    let value = version.to_ascii_lowercase().replace(' ', "");
+    if value.contains("hyperos3") || value.contains("os3.") || value.contains("os3_") {
+        (0, "澎湃 OS 3 / HyperOS 3")
+    } else if value.contains("hyperos2") || value.contains("os2.") || value.contains("os2_") {
+        (1, "澎湃 OS 2 / HyperOS 2")
+    } else if value.contains("miui") || value.starts_with("v") || value.contains("miui") {
+        (2, "MIUI")
+    } else {
+        (3, "其他系统版本")
+    }
+}
+
 pub fn online_roms(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, &cx.state, cx.state.lang);
     // The ROM catalogue can contain far more rows than an ordinary page.
     // Size its backing canvas for the number of entries instead of using
     // long_page's fixed three-screen height, which clips long catalogues.
-    let extra_rows = (s.online_roms.len() as u32).saturating_mul(t.m.dp(120.0).ceil() as u32);
+    let extra_rows = (s.online_roms.len() as u32).saturating_mul(t.m.dp(120.0).ceil() as u32)
+        .saturating_add(8u32.saturating_mul(t.m.dp(64.0).ceil() as u32));
     let page_height = t.m.h.saturating_add(extra_rows).saturating_add(t.m.h);
     let mut c = sheet(cx, page_height, t.pal.bg);
     let mut out = Vec::new();
@@ -2817,60 +2832,107 @@ pub fn online_roms(cx: &Ctx) -> Frame {
     if !s.online_rom_errors.is_empty() {
         for why in &s.online_rom_errors { y = widgets::footnote(&mut c, t, f, y, why); }
     }
-    if !s.online_roms.is_empty() {
-        y = widgets::section(&mut c, t, f, y + t.m.card_gap, if l == Lang::Hans { "历史 Recovery 卡刷包" } else { "Recovery packages" });
-        let details: Vec<String> = s.online_roms.iter().map(|rom| {
-            let source = match &rom.source { skyward_net::rom_catalog::RomSource::Miuier => "MIUIER", skyward_net::rom_catalog::RomSource::Miuiver => "MIUIVER" };
-            format!("{} · {} · {} · {}", rom.model, rom.region.as_deref().unwrap_or("—"), rom.release_date.as_deref().unwrap_or("—"), if rom.url.is_some() { source } else { "无直链" })
-        }).collect();
-        let rows: Vec<Row> = s.online_roms.iter().zip(&details).enumerate().map(|(i, (rom, detail))| {
-            let row = Row::new(&rom.version).subtitle(detail);
-            if s.online_rom_selected == Some(i) { row.trail(Trail::Check(true)) } else { row }
-        }).collect();
-        let list = widgets::list(&mut c, t, f, y, &rows);
-        out.extend(hits(&list.rows, &(0..rows.len()).map(Action::SelectOnlineRom).collect::<Vec<_>>()));
-        y = list.bottom;
+    // Keep only packages for the automatically detected device, then group
+    // them by the OS generation encoded in the ROM version string.
+    let device_roms: Vec<(usize, &skyward_net::rom_catalog::RecoveryRom)> = s.online_roms.iter()
+        .enumerate()
+        .filter(|(_, rom)| rom.codename.eq_ignore_ascii_case(&cx.info.codename))
+        .collect();
+    let mut groups: Vec<(usize, &'static str, Vec<(usize, &skyward_net::rom_catalog::RecoveryRom)>)> = Vec::new();
+    for (index, rom) in device_roms {
+        let (category, label) = rom_category(&rom.version);
+        if let Some(group) = groups.iter_mut().find(|(id, _, _)| *id == category) {
+            group.2.push((index, rom));
+        } else {
+            groups.push((category, label, vec![(index, rom)]));
+        }
+    }
+    // Newest system generations first.
+    groups.sort_by_key(|(id, _, _)| *id);
+    if !groups.is_empty() {
+        y = widgets::section(&mut c, t, f, y + t.m.card_gap, if l == Lang::Hans { "当前设备的 Recovery 卡刷包" } else { "Recovery ROMs for this device" });
+        for (category, label, roms) in groups {
+            let expanded = s.online_rom_expanded == Some(category);
+            let title = if l == Lang::Hans { label.to_string() } else {
+                match category { 0 => "HyperOS 3".to_string(), 1 => "HyperOS 2".to_string(), 2 => "MIUI".to_string(), _ => "Other".to_string() }
+            };
+            let heading = format!("{}  ·  {}  ·  {}", title, roms.len(), if expanded { "收起" } else { "展开" });
+            let header = widgets::list(&mut c, t, f, y, &[Row::new(&heading).trail(Trail::None)]);
+            out.extend(hits(&header.rows, &[Action::ToggleOnlineRomCategory(category)]));
+            y = header.bottom;
+            if expanded {
+                let details: Vec<String> = roms.iter().map(|(_, rom)| {
+                    let source = match &rom.source {
+                        skyward_net::rom_catalog::RomSource::Miuier => "MIUIER",
+                        skyward_net::rom_catalog::RomSource::Miuiver => "MIUIVER",
+                    };
+                    format!("{} · {} · {}", rom.region.as_deref().unwrap_or("—"),
+                        rom.release_date.as_deref().unwrap_or("—"),
+                        if rom.url.is_some() { source } else { "无直链" })
+                }).collect();
+                let rows: Vec<Row> = roms.iter().zip(&details).map(|((index, rom), detail)| {
+                    let row = Row::new(&rom.version).subtitle(detail);
+                    if s.online_rom_selected == Some(*index) { row.trail(Trail::Check(true)) } else { row }
+                }).collect();
+                let list = widgets::list(&mut c, t, f, y, &rows);
+                out.extend(hits(&list.rows, &roms.iter().map(|(index, _)| Action::SelectOnlineRom(*index)).collect::<Vec<_>>()));
+                y = list.bottom;
+            }
+        }
     } else if !s.online_rom_checking && s.online_rom_errors.is_empty() {
-        y = widgets::footnote(&mut c, t, f, y, if l == Lang::Hans { "尚无可用结果。请连接网络后刷新。" } else { "No results yet. Connect to a network and refresh." });
+        y = widgets::footnote(&mut c, t, f, y, if l == Lang::Hans {
+            "当前设备暂无可用的 Recovery 卡刷包。请连接网络后刷新。"
+        } else { "No Recovery ROMs found for this device. Connect to a network and refresh." });
     }
     if let Some(job) = &s.online_rom_download {
-        if job.outcome.is_none() {
-            let total = if job.total == 0 { (if l == Lang::Hans { "正在接收数据" } else { "Receiving data" }).to_string() } else { format!("{} / {}", fmt::file_size(job.done), fmt::file_size(job.total)) };
-            let ratio = (job.total > 0).then(|| share(job.done, job.total));
-            y = widgets::progress_card(&mut c, t, f, y + t.m.card_gap, if l == Lang::Hans { "正在下载 ROM" } else { "Downloading ROM" }, &total, ratio);
-            if !job.stopping {
-                let stop = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(if l == Lang::Hans { "取消下载" } else { "Cancel download" })]);
-                out.extend(hits(&stop.rows, &[Action::StopOnlineRomDownload]));
-                y = stop.bottom;
-            }
-        } else if let Some(Ok(())) = &job.outcome {
-            y = widgets::footnote(&mut c, t, f, y, if l == Lang::Hans { "下载完成。请先检测 ROM，确认设备和包类型后再交给安装器。" } else { "Download complete. Verify the device and package before opening the installer." });
-            // Exactly the two requested choices are shown on the completed page.
-            let choices = widgets::list(&mut c, t, f, y + t.m.card_gap, &[
-                Row::new(if l == Lang::Hans { "检测 ROM 并刷入" } else { "Verify ROM and install" }),
-                Row::new(if l == Lang::Hans { "返回" } else { "Back" }),
-            ]);
-            out.extend(hits(&choices.rows, &[Action::InstallOnlineRom, Action::ReturnOnlineRoms]));
-            y = choices.bottom;
-        } else if let Some(Err(why)) = &job.outcome {
+        if let Some(Err(why)) = &job.outcome {
             y = widgets::footnote(&mut c, t, f, y, &format!("{}: {why}", if l == Lang::Hans { "下载失败" } else { "Download failed" }));
         }
     }
     let mut frame = Frame::new(t, fit(c, t, y), out, if l == Lang::Hans { "在线 ROM 更新" } else { "Online ROM updates" }, top);
 
-    // Keep the download action fixed above the gesture area while the
-    // catalogue itself remains independently scrollable.
-    let dock = s.online_rom_selected
-        .and_then(|i| s.online_roms.get(i))
-        .filter(|rom| {
-            rom.url.is_some()
-                && !s.online_rom_download.as_ref().is_some_and(|job| job.outcome.is_none())
-        })
-        .map(|_| {
-            let label = if l == Lang::Hans { "下载所选 Recovery ROM" } else { "Download selected Recovery ROM" };
-            let (canvas, rects) = widgets::dock_bar(t, f, t.pal.bg, &[label]);
-            Dock { canvas, hits: hits(&rects, &[Action::DownloadOnlineRom]) }
-        });
+    // Keep download progress and its cancel control in the bottom dock.
+    // The ROM catalogue remains scrollable independently underneath it.
+    let downloading = s.online_rom_download.as_ref().filter(|job| job.outcome.is_none());
+    let dock = if let Some(job) = downloading {
+        let total = if job.total == 0 {
+            if l == Lang::Hans { "正在接收数据".to_string() } else { "Receiving data".to_string() }
+        } else {
+            let percent = (share(job.done, job.total) * 100.0).round() as u32;
+            format!("{} / {} · {}%", fmt::file_size(job.done), fmt::file_size(job.total), percent.min(100))
+        };
+        let ratio = (job.total > 0).then(|| share(job.done, job.total));
+        let cancel_label = if job.stopping {
+            if l == Lang::Hans { "正在取消下载…" } else { "Cancelling…" }
+        } else if l == Lang::Hans { "取消下载" } else { "Cancel download" };
+        let (buttons, rects) = widgets::dock_bar(t, f, t.pal.bg, &[cancel_label]);
+        let progress_top = t.m.margin;
+        let button_top = t.m.dp(92.0).ceil() as u32;
+        let height = button_top.saturating_add(buttons.h);
+        let mut canvas = Canvas::new(t.m.w, height);
+        canvas.clear(t.pal.bg);
+        widgets::progress_card(
+            &mut canvas, t, f, progress_top,
+            if l == Lang::Hans { "正在下载 ROM" } else { "Downloading ROM" },
+            &total, ratio,
+        );
+        canvas.lay(&buttons, 0, button_top as i32, 1.0);
+        let button_hits = if job.stopping {
+            Vec::new()
+        } else {
+            hits(&rects.iter().map(|r| Rect { y: r.y + button_top as f32, ..*r }).collect::<Vec<_>>(), &[Action::StopOnlineRomDownload])
+        };
+        Some(Dock { canvas, hits: button_hits })
+    } else {
+        s.online_rom_selected
+            .and_then(|i| s.online_roms.get(i))
+            .filter(|rom| rom.url.is_some())
+            .map(|_| {
+                let label = if l == Lang::Hans { "下载所选 Recovery ROM" } else { "Download selected Recovery ROM" };
+                let (canvas, rects) = widgets::dock_bar(t, f, t.pal.bg, &[label]);
+                Dock { canvas, hits: hits(&rects, &[Action::DownloadOnlineRom]) }
+            })
+    };
     frame.dock = dock;
     frame
 }
