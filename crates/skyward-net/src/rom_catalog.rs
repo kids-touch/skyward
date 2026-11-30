@@ -12,6 +12,7 @@ use cbc::{Decryptor, Encryptor};
 use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use serde_json::{Value, json};
 use std::io::Read;
+use ureq::ResponseExt;
 
 /// Preferred Cloudflare Pages API; GitHub Raw may reset connections on some networks.
 pub const MIUIER_API_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
