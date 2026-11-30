@@ -2825,7 +2825,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         let heading = format!("{}  ·  {}  ·  展开", if l == Lang::Hans { *label } else {
             match *category { 0 => "HyperOS 3", 1 => "HyperOS 2", _ => *label }
         }, roms.len());
-        measured_content += widgets::measured_list_height(&measure, t, f, &[Row::new(&heading).trail(Trail::None)]);
+        measured_content += widgets::measured_list_height(&measure, t, f, &[Row::new(&heading).trail(Trail::None)]) + t.m.card_gap;
         // Row stores borrowed subtitle text, so keep the formatted strings
         // alive while measuring the rows instead of passing a temporary String.
         let subtitles: Vec<String> = roms.iter().map(|(_, rom)| {
@@ -2839,8 +2839,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         let rows: Vec<Row> = roms.iter().zip(subtitles.iter()).map(|((_, rom), subtitle)| {
             Row::new(&rom.version).subtitle(subtitle.as_str())
         }).collect();
-        measured_content += widgets::measured_list_height(&measure, t, f, &rows)
-            + (rows.len().saturating_sub(1) as f32) * t.m.dp(8.0);
+        measured_content += rows.iter().map(|row| widgets::measured_list_height(&measure, t, f, std::slice::from_ref(row)) + t.m.card_gap).sum::<f32>();
     }
     // Allocate from measured rows plus a generous bound for the fixed page
     // chrome, section cards, and current network error messages.
@@ -2882,7 +2881,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
                 match category { 0 => "HyperOS 3".to_string(), 1 => "HyperOS 2".to_string(), _ => label.to_string() }
             };
             let heading = format!("{}  ·  {}  ·  {}", title, roms.len(), if expanded { "收起" } else { "展开" });
-            let header = widgets::list(&mut c, t, f, y, &[Row::new(&heading).trail(Trail::None)]);
+            let header = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(&heading).trail(Trail::None)]);
             out.extend(hits(&header.rows, &[Action::ToggleOnlineRomCategory(category)]));
             y = header.bottom;
             if expanded {
@@ -2899,15 +2898,14 @@ pub fn online_roms(cx: &Ctx) -> Frame {
                     let row = Row::new(&rom.version).subtitle(detail);
                     if s.online_rom_selected == Some(*index) { row.trail(Trail::Check(true)) } else { row }
                 }).collect();
-                // Separate ROM cards with a little breathing room instead of
-                // stacking subtitle rows edge-to-edge.
-                let row_gap = t.m.dp(8.0);
-                for (row, (index, _)) in rows.iter().zip(&roms) {
-                    let list = widgets::list(&mut c, t, f, y, std::slice::from_ref(row));
+                // Render each ROM as its own card with a visible gap. A single
+                // multi-row list packs rows edge-to-edge, which makes versions
+                // difficult to distinguish on the compact Recovery screen.
+                for ((index, _), row) in roms.iter().zip(rows.iter()) {
+                    let list = widgets::list(&mut c, t, f, y + t.m.card_gap, std::slice::from_ref(row));
                     out.extend(hits(&list.rows, &[Action::SelectOnlineRom(*index)]));
-                    y = list.bottom + row_gap;
+                    y = list.bottom;
                 }
-                if !rows.is_empty() { y -= row_gap; }
             }
         }
     } else if !s.online_rom_checking && s.online_rom_errors.is_empty() {

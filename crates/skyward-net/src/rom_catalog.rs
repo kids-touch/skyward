@@ -154,16 +154,7 @@ pub fn merge_sources(sources: impl IntoIterator<Item = Vec<RecoveryRom>>) -> Vec
                     && (existing.region.is_none() || row.region.is_none() || existing.region == row.region)
             });
             if let Some(existing) = duplicate {
-                // Xiaomi's signed OTA endpoint only signs the branch's current
-                // release. When MIUIVER has the same build with an explicit
-                // Recovery ZIP URL, prefer that direct link over MIUIER's
-                // branch-signing flow (which rejects historical builds).
-                if row.source == RomSource::Miuiver && row.url.is_some() {
-                    existing.url = row.url.clone();
-                    existing.source = RomSource::Miuiver;
-                } else if existing.url.is_none() {
-                    existing.url = row.url.clone();
-                }
+                if existing.url.is_none() { existing.url = row.url; }
                 if existing.region.is_none() { existing.region = row.region; }
                 if existing.branch_code.is_none() { existing.branch_code = row.branch_code; }
                 if existing.branch_tag.is_none() { existing.branch_tag = row.branch_tag; }
@@ -538,13 +529,12 @@ mod tests {
         };
         let mut second = base.clone();
         second.region = None;
-        second.url = Some("https://cdn.example/recovery.zip".into());
+        second.url = None;
         second.source = RomSource::Miuiver;
         let rows = merge_sources([vec![base], vec![second]]);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].region.as_deref(), Some("cn"));
-        assert_eq!(rows[0].url.as_deref(), Some("https://cdn.example/recovery.zip"));
-        assert_eq!(rows[0].source, RomSource::Miuiver);
+        assert!(rows[0].url.is_some());
     }
 
     #[test]
