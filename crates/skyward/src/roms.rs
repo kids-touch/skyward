@@ -39,13 +39,11 @@ impl Worker {
                 Task::Catalog { codename } => {
                     let a = http::agent(servers);
                     *using.lock().expect("agent lock poisoned") = Some(a.clone());
-                    let (mut rows, mut errors) = rom_catalog::fetch_catalog(&a, &codename);
-                    let before = rows.len();
-                    rows.retain(|rom| rom_catalog::probe_recovery_download(&a, rom).is_ok());
-                    let unavailable = before.saturating_sub(rows.len());
-                    if unavailable > 0 {
-                        errors.push(format!("已过滤 {unavailable} 个下载链接失效、HTTP 异常或无法验证的 ROM"));
-                    }
+                    // Catalogue loading only fetches and parses the two metadata
+                    // sources. Probing every signed download URL here made refresh
+                    // latency scale with the number of ROMs; verify a link only
+                    // when the user actually starts downloading it.
+                    let (rows, errors) = rom_catalog::fetch_catalog(&a, &codename);
                     teller.tell(Event::Catalog(Ok((rows, errors))));
                 }
                 Task::Download { rom, folder } => {

@@ -2839,7 +2839,8 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         let rows: Vec<Row> = roms.iter().zip(subtitles.iter()).map(|((_, rom), subtitle)| {
             Row::new(&rom.version).subtitle(subtitle.as_str())
         }).collect();
-        measured_content += widgets::measured_list_height(&measure, t, f, &rows);
+        measured_content += widgets::measured_list_height(&measure, t, f, &rows)
+            + (rows.len().saturating_sub(1) as f32) * t.m.dp(8.0);
     }
     // Allocate from measured rows plus a generous bound for the fixed page
     // chrome, section cards, and current network error messages.
@@ -2898,9 +2899,15 @@ pub fn online_roms(cx: &Ctx) -> Frame {
                     let row = Row::new(&rom.version).subtitle(detail);
                     if s.online_rom_selected == Some(*index) { row.trail(Trail::Check(true)) } else { row }
                 }).collect();
-                let list = widgets::list(&mut c, t, f, y, &rows);
-                out.extend(hits(&list.rows, &roms.iter().map(|(index, _)| Action::SelectOnlineRom(*index)).collect::<Vec<_>>()));
-                y = list.bottom;
+                // Separate ROM cards with a little breathing room instead of
+                // stacking subtitle rows edge-to-edge.
+                let row_gap = t.m.dp(8.0);
+                for (row, (index, _)) in rows.iter().zip(&roms) {
+                    let list = widgets::list(&mut c, t, f, y, std::slice::from_ref(row));
+                    out.extend(hits(&list.rows, &[Action::SelectOnlineRom(*index)]));
+                    y = list.bottom + row_gap;
+                }
+                if !rows.is_empty() { y -= row_gap; }
             }
         }
     } else if !s.online_rom_checking && s.online_rom_errors.is_empty() {
