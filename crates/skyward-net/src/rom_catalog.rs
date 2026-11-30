@@ -5,8 +5,12 @@
 //! Recovery ZIPs are admitted; Fastboot archives and incremental OTA files
 //! are rejected before they can reach a caller.
 
+use aes::Aes128;
 use anyhow::{Context, Result, bail};
-use serde_json::Value;
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use cbc::{Decryptor, Encryptor};
+use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+use serde_json::{Value, json};
 
 /// Preferred Cloudflare Pages API; GitHub Raw may reset connections on some networks.
 pub const MIUIER_API_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
@@ -30,6 +34,12 @@ pub struct RecoveryRom {
     pub version: String,
     pub android: Option<String>,
     pub region: Option<String>,
+    /// MIUIER branch ID required by Xiaomi's signed OTA-link endpoint.
+    pub branch_code: Option<String>,
+    /// MIUIER branch tag (`F` or `X`) required by the signed-link endpoint.
+    pub branch_tag: Option<String>,
+    /// MIUIER zone value used by the signed-link endpoint.
+    pub zone: Option<u32>,
     pub release_date: Option<String>,
     pub filename: String,
     /// Direct HTTPS URL. MIUIER's filename/build pair is resolved using
@@ -49,6 +59,13 @@ pub fn parse_miuier(codename: &str, document: &str) -> Result<Vec<RecoveryRom>> 
         .unwrap_or(codename).to_owned();
     for branch in branches {
         let region = branch.get("region").and_then(Value::as_str).map(str::to_owned);
+        let branch_code = branch.get("id").and_then(Value::as_str).map(str::to_owned);
+        let branch_tag = branch.get("tags")
+            .and_then(|v| v.get("branchtag").or_else(|| v.get("btag")))
+            .and_then(Value::as_str).map(str::to_owned);
+        let zone = branch.get("zone").and_then(|v| {
+            v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        }).and_then(|v| u32::try_from(v).ok());
         let Some(roms) = branch.get("roms").and_then(Value::as_array) else { continue };
         for rom in roms {
             let Some(filename) = rom.get("recovery").and_then(Value::as_str).filter(|s| is_recovery_zip(s)) else { continue };
@@ -68,6 +85,9 @@ pub fn parse_miuier(codename: &str, document: &str) -> Result<Vec<RecoveryRom>> 
                 version: version.to_owned(),
                 android: rom.get("android").and_then(Value::as_str).map(str::to_owned),
                 region: region.clone(),
+                branch_code: branch_code.clone(),
+                branch_tag: branch_tag.clone(),
+                zone,
                 release_date: rom.get("release").and_then(Value::as_str).map(str::to_owned),
                 filename: filename.to_owned(), url, source: RomSource::Miuier,
             });
@@ -102,7 +122,9 @@ pub fn parse_miuiver(codename: &str, document: &str) -> Result<Vec<RecoveryRom>>
             let Some(version) = version else { continue };
             found.push(RecoveryRom {
                 codename: codename.to_owned(), model: if model.is_empty() { codename.to_owned() } else { model.clone() },
-                version, android: None, region: None, release_date: None,
+                version, android: None, region: None,
+                branch_code: None, branch_tag: None, zone: None,
+                release_date: None,
                 filename: href.split(['?', '#']).next().unwrap_or(&href).rsplit('/').next().unwrap_or("recovery.zip").to_owned(),
                 url: href.starts_with("https://").then_some(href), source: RomSource::Miuiver,
             });
@@ -132,6 +154,9 @@ pub fn merge_sources(sources: impl IntoIterator<Item = Vec<RecoveryRom>>) -> Vec
             if let Some(existing) = duplicate {
                 if existing.url.is_none() { existing.url = row.url; }
                 if existing.region.is_none() { existing.region = row.region; }
+                if existing.branch_code.is_none() { existing.branch_code = row.branch_code; }
+                if existing.branch_tag.is_none() { existing.branch_tag = row.branch_tag; }
+                if existing.zone.is_none() { existing.zone = row.zone; }
                 if existing.release_date.is_none() { existing.release_date = row.release_date; }
                 if existing.android.is_none() { existing.android = row.android; }
             } else {
@@ -192,6 +217,153 @@ pub fn fetch_miuiver(agent: &ureq::Agent, codename: &str) -> Result<Vec<Recovery
         }
     };
     parse_miuiver(codename, &body)
+}
+
+/// Resolve a MIUIER ROM to a fresh, Xiaomi-signed download URL.
+///
+/// MIUIER's catalogue contains the exact ZIP filename but not a permanent
+/// signed URL. Xiaomi's `miotaV3.php` endpoint signs only the branch's current
+/// release; attempting to download a guessed `bigota` URL can return HTTP 403.
+pub fn resolve_miuier_download(agent: &ureq::Agent, rom: &RecoveryRom) -> Result<String> {
+    if rom.source != RomSource::Miuier {
+        return rom.url.clone().context("该 ROM 没有可用的下载地址");
+    }
+
+    let branch_code = rom.branch_code.as_deref().context("MIUIER ROM 缺少分支代号，无法申请签名下载链接")?;
+    let branch_tag = rom.branch_tag.as_deref().context("MIUIER ROM 缺少分支标记，无法申请签名下载链接")?;
+    let region = rom.region.as_deref().context("MIUIER ROM 缺少区域信息，无法申请签名下载链接")?;
+    let android = rom.android.as_deref().context("MIUIER ROM 缺少 Android 版本，无法申请签名下载链接")?;
+    let zone = rom.zone.context("MIUIER ROM 缺少 zone 信息，无法申请签名下载链接")?;
+
+    let sdk = match android {
+        "17.0" => "37",
+        "16.0" | "16" => "36",
+        "15.0" | "15" => "35",
+        "14.0" | "14" => "34",
+        "13.0" | "13" => "33",
+        "12.0" | "12" => "31",
+        "11.0" | "11" => "30",
+        "10.0" | "10" => "29",
+        _ => bail!("不支持的 Android 版本：{android}"),
+    };
+    let region_field = match region.to_ascii_lowercase().as_str() {
+        "cn" => "CN",
+        "global" => "GL",
+        _ => region,
+    };
+    let pn = branch_code.strip_suffix("_global").unwrap_or(branch_code);
+
+    // Keep the fixed fields: Xiaomi's OTA endpoint expects the full form.
+    let form = json!({
+        "obv": "OS1.0",
+        "channel": "",
+        "sys": "0",
+        "bv": "816",
+        "id": "",
+        "sn": "0x0000043b716a25f1",
+        "a": "0",
+        "b": branch_tag,
+        "c": android,
+        "unlock": "0",
+        "d": branch_code,
+        "lockZoneChannel": "normal",
+        "f": "1",
+        "ov": rom.version,
+        "g": "9b65722a06722e8d8dffa35a9fd58586",
+        "i": "14db85f96df2efc324323fa7679f0d847ff53f3bff7179ea0c778ce5d980bc03",
+        "i2": "2cd7c24f21e33b236fc63f26d044227b96d8b39a80400654f88182322688793b",
+        "isR": "0",
+        "l": "zh_CN",
+        "n": "",
+        "p": rom.codename,
+        "pb": "Redmi",
+        "r": region_field,
+        "v": rom.version,
+        "sdk": sdk,
+        "pn": pn,
+        "options": {
+            "zone": zone,
+            "hashId": "dae7d50f696d7403",
+            "ab": "1",
+            "previewPlan": "0",
+            "sv": 3,
+            "av": "8.8.8",
+            "cv": rom.version
+        }
+    });
+    let plain = serde_json::to_string(&form).context("序列化小米 OTA 请求")?;
+    let encrypted = miui_encrypt(&plain)?;
+
+    let mut response = agent.post("https://update.miui.com/updates/miotaV3.php")
+        .header("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 13; MI 9 Build/TKQ1.220829.002)")
+        .header("Cookie", "serviceToken=;")
+        .header("Accept", "*/*")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .send(format!("q={encrypted}&s=1&t="))
+        .context("请求小米 OTA 签名接口失败")?;
+
+    let body = response.body_mut().read_to_string().context("读取小米 OTA 签名响应")?;
+    let cipher = body.trim().split("q=").next().unwrap_or("").trim();
+    if cipher.is_empty() || cipher.starts_with('{') {
+        bail!("小米 OTA 接口没有返回签名下载信息");
+    }
+    let decoded = miui_decrypt(cipher).context("解密小米 OTA 签名响应失败")?;
+    let parsed: Value = serde_json::from_str(&decoded).context("小米 OTA 响应 JSON 无效")?;
+    let latest = parsed.get("LatestRom").context("小米 OTA 没有返回 LatestRom")?;
+    let latest_version = latest.get("version").and_then(Value::as_str).unwrap_or("");
+    let filename = latest.get("filename").and_then(Value::as_str).unwrap_or("");
+
+    if latest_version != rom.version {
+        bail!("该 ROM 不是此分支当前可签名的版本（请求：{}；当前可签名版本：{}）。请在列表中选择当前版本，或使用 MIUIVER 提供的下载链接。", rom.version, if latest_version.is_empty() { "未知" } else { latest_version });
+    }
+    if !filename.contains("?t=") || !filename.contains("&s=") {
+        bail!("小米 OTA 返回的下载文件名没有有效签名，拒绝使用可能返回 HTTP 403 的直链");
+    }
+
+    let mirrors = parsed.get("MirrorList").and_then(Value::as_array)
+        .context("小米 OTA 响应没有 MirrorList")?;
+    for mirror in mirrors {
+        let Some(mirror) = mirror.as_str() else { continue };
+        if mirror.starts_with("https://") && (mirror.contains("superota") || mirror.contains("ultimateota")) {
+            return Ok(format!("{}/{}/{}", mirror.trim_end_matches('/'), latest_version, filename));
+        }
+    }
+    bail!("小米 OTA 没有返回可用的 superota / ultimateota 下载镜像")
+}
+
+const MIUI_OTA_KEY: &[u8; 16] = b"miuiotavalided11";
+const MIUI_OTA_IV: &[u8; 16] = b"0102030405060708";
+
+fn miui_encrypt(plain: &str) -> Result<String> {
+    let encrypted = Encryptor::<Aes128>::new(MIUI_OTA_KEY.into(), MIUI_OTA_IV.into())
+        .encrypt_padded_vec_mut::<Pkcs7>(plain.as_bytes());
+    let base64 = BASE64.encode(encrypted);
+    Ok(percent_encode(&base64))
+}
+
+fn miui_decrypt(encoded: &str) -> Result<String> {
+    let bytes = BASE64.decode(encoded).context("小米 OTA 响应不是有效 Base64")?;
+    let decrypted = Decryptor::<Aes128>::new(MIUI_OTA_KEY.into(), MIUI_OTA_IV.into())
+        .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
+        .map_err(|_| anyhow::anyhow!("小米 OTA 响应 AES 解密失败"))?;
+    let text = String::from_utf8(decrypted).context("小米 OTA 响应不是 UTF-8")?;
+    let end = text.rfind('}').context("小米 OTA 响应不是 JSON")?;
+    Ok(text[..=end].to_owned())
+}
+
+fn percent_encode(value: &str) -> String {
+    const UNRESERVED: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-~";
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let ch = byte as char;
+        if UNRESERVED.contains(ch) {
+            out.push(ch);
+        } else {
+            use std::fmt::Write as _;
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
 }
 
 pub fn fetch_catalog(agent: &ureq::Agent, codename: &str) -> (Vec<RecoveryRom>, Vec<String>) {
@@ -303,7 +475,9 @@ mod tests {
         let base = RecoveryRom {
             codename: "shennong".into(), model: "Xiaomi 14 Pro".into(),
             version: "OS3.0.1.0.WMBCNXM".into(), android: None,
-            region: Some("cn".into()), release_date: Some("2026-01-01".into()),
+            region: Some("cn".into()), branch_code: Some("shennong".into()),
+            branch_tag: Some("F".into()), zone: Some(1),
+            release_date: Some("2026-01-01".into()),
             filename: "miui_shennong_OS3.0.1.0.WMBCNXM_0123456789_16.0.zip".into(),
             url: Some("https://bigota.d.miui.com/OS3.0.1.0.WMBCNXM/rom.zip".into()),
             source: RomSource::Miuier,

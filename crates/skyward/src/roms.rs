@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result, bail};
 use skyward_net::http::{self, Servers};
-use skyward_net::rom_catalog::{self, RecoveryRom};
+use skyward_net::rom_catalog::{self, RecoveryRom, RomSource};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::fd::RawFd;
@@ -44,16 +44,27 @@ impl Worker {
                 Task::Download { rom, folder } => {
                     let cleanup_part = Path::new(&rom.filename).file_name().map(|name| folder.join(format!("{}.part", name.to_string_lossy())));
                     let result = (|| -> Result<PathBuf> {
-                        let url = rom.url.as_deref().context("该 ROM 没有可验证的 HTTPS 下载地址")?;
+                        let a = http::agent(servers);
+                        *using.lock().expect("agent lock poisoned") = Some(a.clone());
+
+                        // MIUIER catalogue entries contain an unsigned filename.
+                        // Resolve a fresh Xiaomi-signed URL immediately before download.
+                        let resolved_url = match &rom.source {
+                            RomSource::Miuier => rom_catalog::resolve_miuier_download(&a, &rom)?,
+                            RomSource::Miuiver => rom.url.clone().context("该 MIUIVER ROM 没有可用的 HTTPS 下载地址")?,
+                        };
+                        let url = resolved_url.as_str();
                         if !url.starts_with("https://") { bail!("只允许 HTTPS 下载地址"); }
                         let filename = Path::new(&rom.filename).file_name().context("ROM 文件名无效")?.to_string_lossy().to_string();
                         if filename.is_empty() || !filename.to_ascii_lowercase().ends_with(".zip") { bail!("不是 ZIP 卡刷包"); }
                         fs::create_dir_all(&folder).with_context(|| format!("创建 {}", folder.display()))?;
                         let path = folder.join(filename);
                         let part = path.with_extension("zip.part");
-                        let a = http::agent(servers);
-                        *using.lock().expect("agent lock poisoned") = Some(a.clone());
-                        let mut response = a.get(url).call().context("连接 ROM 下载服务器")?;
+                        let mut response = a.get(url)
+                            .header("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 13; MI 9 Build/TKQ1.220829.002)")
+                            .header("Accept", "*/*")
+                            .call()
+                            .context("连接 ROM 下载服务器")?;
                         if response.status().as_u16() != 200 { bail!("下载服务器返回 HTTP {}", response.status()); }
                         let total = response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
                         let mut input = response.body_mut().with_config().limit(u64::MAX).reader();
