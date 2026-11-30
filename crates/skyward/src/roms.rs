@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[allow(clippy::large_enum_variant)]
 pub enum Task {
     Catalog { codename: String },
     Download { rom: RecoveryRom, folder: PathBuf },
