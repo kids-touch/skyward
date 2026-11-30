@@ -55,7 +55,22 @@ impl Worker {
                         // MIUIER catalogue entries contain an unsigned filename.
                         // Resolve a fresh Xiaomi-signed URL immediately before download.
                         let resolved_url = match &rom.source {
-                            RomSource::Miuier => rom_catalog::resolve_miuier_download(&a, &rom)?,
+                            RomSource::Miuier => match rom_catalog::resolve_miuier_download(&a, &rom) {
+                                Ok(url) => url,
+                                Err(sign_error) => {
+                                    // Historical MIUIER builds are often no longer
+                                    // signable by Xiaomi's OTA endpoint. Retry the
+                                    // catalogue lookup and use only an exact-version
+                                    // MIUIVER Recovery URL; never guess a CDN URL.
+                                    let alternatives = rom_catalog::fetch_miuiver(&a, &rom.codename)
+                                        .context("小米签名链接不可用，且无法查询 MIUIVER 备用链接")?;
+                                    alternatives.into_iter()
+                                        .find(|candidate| candidate.version.eq_ignore_ascii_case(&rom.version)
+                                            && candidate.url.as_deref().is_some_and(|url| url.starts_with("https://")))
+                                        .and_then(|candidate| candidate.url)
+                                        .ok_or(sign_error)?
+                                }
+                            },
                             RomSource::Miuiver => rom.url.clone().context("该 MIUIVER ROM 没有可用的 HTTPS 下载地址")?,
                         };
                         let url = resolved_url.as_str();
