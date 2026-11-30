@@ -2819,7 +2819,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
     // Pre-measure the actual version and subtitle rows with the same text
     // layout routine used by the renderer. This prevents a long version or
     // wrapped metadata from overrunning a guessed canvas height.
-    let mut measure = Canvas::new(t.m.w, t.m.h);
+    let measure = Canvas::new(t.m.w, t.m.h);
     let mut measured_content = 0.0f32;
     for (category, label, roms) in &groups {
         let heading = format!("{}  ·  {}  ·  展开", if l == Lang::Hans { *label } else {

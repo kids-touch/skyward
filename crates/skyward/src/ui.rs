@@ -1908,7 +1908,7 @@ impl<'a> Pages<'a> {
         self.keep_settings(now)?;
         self.updates_told(now)?;
         self.skyward_told(now)?;
-        self.roms_told()?;
+        self.roms_told(now)?;
         self.root_told(now)?;
         self.magisk_told(now)?;
         self.modules_told(now);
@@ -3029,7 +3029,7 @@ impl Pages<'_> {
     }
 
     /// Receive catalogue and download events from the independent ROM worker.
-    fn roms_told(&mut self) -> Result<()> {
+    fn roms_told(&mut self, now: u64) -> Result<()> {
         let told = self.rom_worker.as_ref().map(roms::Worker::events).unwrap_or_default();
         let mut ended = false;
         for event in told {
