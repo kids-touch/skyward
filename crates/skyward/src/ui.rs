@@ -3044,7 +3044,7 @@ impl Pages<'_> {
                     let result = result.map(|p| p.to_string_lossy().into_owned()).map_err(|e| {
                         if e.is::<skyward_net::Stopped>() { "下载已取消".to_string() } else { format!("{e:#}") }
                     });
-                    self.app.online_rom_downloaded(result);
+                    self.app.online_rom_downloaded(result, now);
                     ended = true;
                 }
             }

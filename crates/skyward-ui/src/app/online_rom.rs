@@ -16,9 +16,16 @@ impl App {
         self.state.online_rom_checking = false;
         match rows {
             Ok((rows, errors)) => {
+                let previous = self.state.online_rom_selected
+                    .and_then(|index| self.state.online_roms.get(index))
+                    .map(|rom| (rom.codename.clone(), rom.version.clone(), rom.region.clone(), rom.filename.clone()));
                 self.state.online_roms = rows;
                 self.state.online_rom_errors = errors;
-                self.state.online_rom_selected = self.state.online_roms.iter().position(|r| r.url.is_some());
+                self.state.online_rom_selected = previous.and_then(|(codename, version, region, filename)| {
+                    self.state.online_roms.iter().position(|rom| rom.codename == codename
+                        && rom.version == version && rom.region == region && rom.filename == filename
+                        && rom.url.is_some())
+                }).or_else(|| self.state.online_roms.iter().position(|rom| rom.url.is_some()));
             }
             Err(why) => self.state.online_rom_errors = vec![why],
         }
@@ -33,14 +40,18 @@ impl App {
         if self.screen() == Screen::OnlineRoms { self.refresh(); }
     }
 
-    pub fn online_rom_downloaded(&mut self, result: Result<String, String>) {
+    pub fn online_rom_downloaded(&mut self, result: Result<String, String>, now: u64) {
         if let Some(job) = self.state.online_rom_download.as_mut() {
             job.stopping = false;
             job.outcome = Some(result.as_ref().map(|_| ()).map_err(Clone::clone));
         }
         match result {
             Ok(path) => self.state.online_rom_file = Some(path),
-            Err(why) => self.state.online_rom_errors.push(why),
+            Err(why) => {
+                let notice = format!("错误：下载失败，{why}");
+                self.state.online_rom_errors.push(notice.clone());
+                self.say(&notice, now);
+            },
         }
         self.refresh();
     }

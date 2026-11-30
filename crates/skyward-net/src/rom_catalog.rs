@@ -11,6 +11,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use cbc::{Decryptor, Encryptor};
 use cbc::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
 use serde_json::{Value, json};
+use std::io::Read;
 
 /// Preferred Cloudflare Pages API; GitHub Raw may reset connections on some networks.
 pub const MIUIER_API_DEVICE_URL: &str = "https://api.miuier.com/api/v3/devices/";
@@ -364,6 +365,47 @@ fn percent_encode(value: &str) -> String {
         }
     }
     out
+}
+
+
+/// Probe a Recovery ZIP URL using a real ranged GET (not a URL-presence
+/// check). ureq follows ordinary HTTP redirects; the final URL, status,
+/// content type and first response byte are checked before the row is kept.
+pub fn probe_recovery_download(agent: &ureq::Agent, rom: &RecoveryRom) -> Result<()> {
+    let url = match &rom.source {
+        RomSource::Miuier => resolve_miuier_download(agent, rom)?,
+        RomSource::Miuiver => rom.url.clone().context("没有 HTTPS 下载地址")?,
+    };
+    if !url.starts_with("https://") {
+        bail!("下载地址不是 HTTPS");
+    }
+    let mut response = agent.get(&url)
+        .header("Range", "bytes=0-0")
+        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+        .header("Accept", "*/*")
+        .call()
+        .with_context(|| format!("探测下载链接：{url}"))?;
+    let status = response.status().as_u16();
+    if status != 200 && status != 206 {
+        bail!("HTTP {status}");
+    }
+    let final_url = response.get_url();
+    if !final_url.starts_with("https://") {
+        bail!("重定向到了非 HTTPS 地址");
+    }
+    if let Some(kind) = response.headers().get("content-type").and_then(|v| v.to_str().ok()) {
+        let kind = kind.to_ascii_lowercase();
+        if kind.contains("text/html") || kind.contains("application/json") {
+            bail!("服务器返回网页或错误信息，不是 ROM 文件");
+        }
+    }
+    let mut first = [0u8; 1];
+    let got = response.body_mut().with_config().limit(1).reader()
+        .read(&mut first).context("读取下载探测响应")?;
+    if got == 0 {
+        bail!("下载响应为空");
+    }
+    Ok(())
 }
 
 pub fn fetch_catalog(agent: &ureq::Agent, codename: &str) -> (Vec<RecoveryRom>, Vec<String>) {

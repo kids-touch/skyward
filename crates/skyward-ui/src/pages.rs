@@ -2784,27 +2784,63 @@ pub fn advanced(cx: &Ctx) -> Frame {
 /// Browse complete Recovery ROMs from MIUIER and MIUIVER independently of
 /// the stock OTA and Skyward's own updater.
 /// Map a ROM version string to its expandable system-version group.
-fn rom_category(version: &str) -> (usize, &'static str) {
+fn rom_category(version: &str) -> Option<(usize, &'static str)> {
     let value = version.to_ascii_lowercase().replace(' ', "");
     if value.contains("hyperos3") || value.contains("os3.") || value.contains("os3_") {
-        (0, "澎湃 OS 3 / HyperOS 3")
+        Some((0, "HyperOS 3"))
     } else if value.contains("hyperos2") || value.contains("os2.") || value.contains("os2_") {
-        (1, "澎湃 OS 2 / HyperOS 2")
-    } else if value.contains("miui") || value.starts_with("v") || value.contains("miui") {
-        (2, "MIUI")
+        Some((1, "HyperOS 2"))
     } else {
-        (3, "其他系统版本")
+        // MIUI and HyperOS 1 / earlier are intentionally not displayed.
+        None
     }
 }
 
 pub fn online_roms(cx: &Ctx) -> Frame {
     let (t, f, s, l) = (cx.t, cx.f, &cx.state, cx.state.lang);
-    // The ROM catalogue can contain far more rows than an ordinary page.
-    // Size its backing canvas for the number of entries instead of using
-    // long_page's fixed three-screen height, which clips long catalogues.
-    let extra_rows = (s.online_roms.len() as u32).saturating_mul(t.m.dp(120.0).ceil() as u32)
-        .saturating_add(8u32.saturating_mul(t.m.dp(64.0).ceil() as u32));
-    let page_height = t.m.h.saturating_add(extra_rows).saturating_add(t.m.h);
+    // Keep only packages for the automatically detected device, then group
+    // them by the OS generation encoded in the ROM version string.
+    let device_roms: Vec<(usize, &skyward_net::rom_catalog::RecoveryRom)> = s.online_roms.iter()
+        .enumerate()
+        .filter(|(_, rom)| rom.codename.eq_ignore_ascii_case(&cx.info.codename))
+        .collect();
+    type RomGroup<'a> = (usize, &'static str, Vec<(usize, &'a skyward_net::rom_catalog::RecoveryRom)>);
+    let mut groups: Vec<RomGroup<'_>> = Vec::new();
+    for (index, rom) in device_roms {
+        let Some((category, label)) = rom_category(&rom.version) else { continue };
+        if let Some(group) = groups.iter_mut().find(|(id, _, _)| *id == category) {
+            group.2.push((index, rom));
+        } else {
+            groups.push((category, label, vec![(index, rom)]));
+        }
+    }
+    // Newest system generations first.
+    groups.sort_by_key(|(id, _, _)| *id);
+    // Pre-measure the actual version and subtitle rows with the same text
+    // layout routine used by the renderer. This prevents a long version or
+    // wrapped metadata from overrunning a guessed canvas height.
+    let mut measure = Canvas::new(t.m.w, t.m.h);
+    let mut measured_content = 0.0f32;
+    for (category, label, roms) in &groups {
+        let heading = format!("{}  ·  {}  ·  展开", if l == Lang::Hans { *label } else {
+            match *category { 0 => "HyperOS 3", 1 => "HyperOS 2", _ => *label }
+        }, roms.len());
+        measured_content += widgets::measured_list_height(&measure, t, f, &[Row::new(&heading).trail(Trail::None)]);
+        let rows: Vec<Row> = roms.iter().map(|(_, rom)| {
+            let source = match &rom.source {
+                skyward_net::rom_catalog::RomSource::Miuier => "MIUIER",
+                skyward_net::rom_catalog::RomSource::Miuiver => "MIUIVER",
+            };
+            Row::new(&rom.version).subtitle(format!("{} · {} · {}", rom.region.as_deref().unwrap_or("—"),
+                rom.release_date.as_deref().unwrap_or("—"), source))
+        }).collect();
+        measured_content += widgets::measured_list_height(&measure, t, f, &rows);
+    }
+    // Allocate from measured rows plus a generous bound for the fixed page
+    // chrome, section cards, and current network error messages.
+    let page_height = t.m.h.saturating_add(measured_content.ceil() as u32)
+        .saturating_add((s.online_rom_errors.len() as u32).saturating_mul(t.m.dp(96.0).ceil() as u32))
+        .saturating_add(t.m.h.saturating_mul(2));
     let mut c = sheet(cx, page_height, t.pal.bg);
     let mut out = Vec::new();
     let top = t.m.content_top;
@@ -2832,30 +2868,12 @@ pub fn online_roms(cx: &Ctx) -> Frame {
     if !s.online_rom_errors.is_empty() {
         for why in &s.online_rom_errors { y = widgets::footnote(&mut c, t, f, y, why); }
     }
-    // Keep only packages for the automatically detected device, then group
-    // them by the OS generation encoded in the ROM version string.
-    let device_roms: Vec<(usize, &skyward_net::rom_catalog::RecoveryRom)> = s.online_roms.iter()
-        .enumerate()
-        .filter(|(_, rom)| rom.codename.eq_ignore_ascii_case(&cx.info.codename))
-        .collect();
-    type RomGroup<'a> = (usize, &'static str, Vec<(usize, &'a skyward_net::rom_catalog::RecoveryRom)>);
-    let mut groups: Vec<RomGroup<'_>> = Vec::new();
-    for (index, rom) in device_roms {
-        let (category, label) = rom_category(&rom.version);
-        if let Some(group) = groups.iter_mut().find(|(id, _, _)| *id == category) {
-            group.2.push((index, rom));
-        } else {
-            groups.push((category, label, vec![(index, rom)]));
-        }
-    }
-    // Newest system generations first.
-    groups.sort_by_key(|(id, _, _)| *id);
     if !groups.is_empty() {
         y = widgets::section(&mut c, t, f, y + t.m.card_gap, if l == Lang::Hans { "当前设备的 Recovery 卡刷包" } else { "Recovery ROMs for this device" });
         for (category, label, roms) in groups {
             let expanded = s.online_rom_expanded == Some(category);
             let title = if l == Lang::Hans { label.to_string() } else {
-                match category { 0 => "HyperOS 3".to_string(), 1 => "HyperOS 2".to_string(), 2 => "MIUI".to_string(), _ => "Other".to_string() }
+                match category { 0 => "HyperOS 3".to_string(), 1 => "HyperOS 2".to_string(), _ => label.to_string() }
             };
             let heading = format!("{}  ·  {}  ·  {}", title, roms.len(), if expanded { "收起" } else { "展开" });
             let header = widgets::list(&mut c, t, f, y, &[Row::new(&heading).trail(Trail::None)]);
@@ -2913,7 +2931,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
             if l == Lang::Hans { "正在接收数据".to_string() } else { "Receiving data".to_string() }
         } else {
             let percent = (share(job.done, job.total) * 100.0).round() as u32;
-            format!("{} / {} · {}%", fmt::file_size(job.done), fmt::file_size(job.total), percent.min(100))
+            format!("下载进度 {}% · {} / {}", percent.min(100), fmt::file_size(job.done), fmt::file_size(job.total))
         };
         let ratio = (job.total > 0).then(|| share(job.done, job.total));
         let cancel_label = if job.stopping {
@@ -2921,7 +2939,7 @@ pub fn online_roms(cx: &Ctx) -> Frame {
         } else if l == Lang::Hans { "取消下载" } else { "Cancel download" };
         let (buttons, rects) = widgets::dock_bar(t, f, t.pal.bg, &[cancel_label]);
         let progress_top = t.m.margin;
-        let button_top = t.m.dp(92.0).ceil() as u32;
+        let button_top = t.m.dp(116.0).ceil() as u32;
         let height = button_top.saturating_add(buttons.h);
         let mut canvas = Canvas::new(t.m.w, height);
         canvas.clear(t.pal.bg);
@@ -2937,6 +2955,10 @@ pub fn online_roms(cx: &Ctx) -> Frame {
             hits(&rects.iter().map(|r| Rect { y: r.y + button_top as f32, ..*r }).collect::<Vec<_>>(), &[Action::StopOnlineRomDownload])
         };
         Some(Dock { canvas, hits: button_hits })
+    } else if s.online_rom_checking {
+        let label = if l == Lang::Hans { "正在刷新 ROM 列表，请稍候" } else { "Refreshing ROM list, please wait" };
+        let (canvas, _) = widgets::dock_bar(t, f, t.pal.bg, &[label]);
+        Some(Dock { canvas, hits: Vec::new() })
     } else {
         s.online_rom_selected
             .and_then(|i| s.online_roms.get(i))

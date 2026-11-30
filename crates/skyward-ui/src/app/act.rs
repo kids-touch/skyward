@@ -819,6 +819,11 @@ impl App {
                 self.refresh();
             }
             Action::DownloadOnlineRom => {
+                if self.state.online_rom_checking {
+                    self.say(if l == Lang::Hans { "正在刷新 ROM 列表，请稍候" } else { "Refreshing ROM list, please wait" }, now);
+                    self.refresh();
+                    return Vec::new();
+                }
                 let Some(index) = self.state.online_rom_selected else { return Vec::new() };
                 let Some(rom) = self.state.online_roms.get(index).cloned() else { return Vec::new() };
                 if !self.state.data.storage_open() {

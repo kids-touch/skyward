@@ -39,8 +39,14 @@ impl Worker {
                 Task::Catalog { codename } => {
                     let a = http::agent(servers);
                     *using.lock().expect("agent lock poisoned") = Some(a.clone());
-                    let result = Ok(rom_catalog::fetch_catalog(&a, &codename));
-                    teller.tell(Event::Catalog(result));
+                    let (mut rows, mut errors) = rom_catalog::fetch_catalog(&a, &codename);
+                    let before = rows.len();
+                    rows.retain(|rom| rom_catalog::probe_recovery_download(&a, rom).is_ok());
+                    let unavailable = before.saturating_sub(rows.len());
+                    if unavailable > 0 {
+                        errors.push(format!("已过滤 {unavailable} 个下载链接失效、HTTP 异常或无法验证的 ROM"));
+                    }
+                    teller.tell(Event::Catalog(Ok((rows, errors))));
                 }
                 Task::Download { rom, folder } => {
                     let cleanup_part = Path::new(&rom.filename).file_name().map(|name| folder.join(format!("{}.part", name.to_string_lossy())));

@@ -2140,6 +2140,13 @@ const ROUND_MARK_H: f32 = 7.5;
 const ROUND_MARK_STROKE: f32 = 1.7;
 
 /// A flat settings card holding `rows`.
+/// Measure the exact vertical space the list renderer will consume.
+/// Callers laying out scrollable canvases can size them from real text
+/// wrapping instead of guessing a fixed height per row.
+pub fn measured_list_height(c: &Canvas, t: &Theme, f: &Fonts, rows: &[Row]) -> f32 {
+    rows.iter().map(|row| layout(c, t, f, row).h).sum()
+}
+
 pub fn list(c: &mut Canvas, t: &Theme, f: &Fonts, top: f32, rows: &[Row]) -> Block {
     list_toned(c, t, f, top, rows, &Tone::page(t))
 }
