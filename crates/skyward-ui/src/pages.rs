@@ -2826,13 +2826,18 @@ pub fn online_roms(cx: &Ctx) -> Frame {
             match *category { 0 => "HyperOS 3", 1 => "HyperOS 2", _ => *label }
         }, roms.len());
         measured_content += widgets::measured_list_height(&measure, t, f, &[Row::new(&heading).trail(Trail::None)]);
-        let rows: Vec<Row> = roms.iter().map(|(_, rom)| {
+        // Row stores borrowed subtitle text, so keep the formatted strings
+        // alive while measuring the rows instead of passing a temporary String.
+        let subtitles: Vec<String> = roms.iter().map(|(_, rom)| {
             let source = match &rom.source {
                 skyward_net::rom_catalog::RomSource::Miuier => "MIUIER",
                 skyward_net::rom_catalog::RomSource::Miuiver => "MIUIVER",
             };
-            Row::new(&rom.version).subtitle(format!("{} · {} · {}", rom.region.as_deref().unwrap_or("—"),
-                rom.release_date.as_deref().unwrap_or("—"), source))
+            format!("{} · {} · {}", rom.region.as_deref().unwrap_or("—"),
+                rom.release_date.as_deref().unwrap_or("—"), source)
+        }).collect();
+        let rows: Vec<Row> = roms.iter().zip(subtitles.iter()).map(|((_, rom), subtitle)| {
+            Row::new(&rom.version).subtitle(subtitle.as_str())
         }).collect();
         measured_content += widgets::measured_list_height(&measure, t, f, &rows);
     }
