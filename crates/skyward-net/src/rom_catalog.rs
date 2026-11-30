@@ -389,8 +389,10 @@ pub fn probe_recovery_download(agent: &ureq::Agent, rom: &RecoveryRom) -> Result
     if status != 200 && status != 206 {
         bail!("HTTP {status}");
     }
-    let final_url = response.get_url();
-    if !final_url.starts_with("https://") {
+    // ureq 3.x exposes the final response URI via get_uri().
+    // Check the parsed scheme instead of comparing a URL string prefix.
+    let final_uri = response.get_uri();
+    if final_uri.scheme_str() != Some("https") {
         bail!("重定向到了非 HTTPS 地址");
     }
     if let Some(kind) = response.headers().get("content-type").and_then(|v| v.to_str().ok()) {
